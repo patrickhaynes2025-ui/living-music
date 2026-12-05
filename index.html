@@ -128,9 +128,10 @@ body.gallery .cam video{opacity:.3}
   <div class="row"><button class="chip" id="bMic2" aria-pressed="false">🎙 Sing into the nebula</button><label class="chip" style="cursor:default"><span>Level</span><input type="range" id="micLv" min="0" max="1.6" step="0.01" aria-label="Voice level"></label></div>
   <p class="fine" style="margin:-8px 0 14px">Sing or hum a held note: your voice goes through the echo, the reverb and 8D, is kept in the recording, and paints the nebula in the colour of the note you sing. Wear headphones, or turn the level to zero to paint without hearing yourself.</p>
   <h3>Vocal stems</h3>
-  <div class="row"><label class="chip">＋ Add vocal stems<input type="file" id="stemFile" accept="audio/*" multiple></label></div>
+  <div class="row" id="presetStems" role="group" aria-label="Preloaded vocal stems"></div>
+  <div class="row"><label class="chip">＋ Add your own<input type="file" id="stemFile" accept="audio/*" multiple></label></div>
   <div class="loops" id="stemList"></div>
-  <p class="fine" style="margin:-4px 0 14px">Isolated vocal tracks, or any stem. Each one loops on its own: when the beat is running it starts on the next bar, and a restart of the beat lines it up again. Stems go through 8D and into your recording. Set the tempo to the song's tempo so they sit in time.</p>
+  <p class="fine" style="margin:-4px 0 14px">Tap a preloaded voice to add it (recorded in C at 78 BPM; they follow your tempo, and the pitch moves a little with it). Or add your own isolated vocal tracks, or any stem. Each one loops on its own: when the beat is running it starts on the next bar, and a restart of the beat lines it up again. Stems go through 8D and into your recording. Set the tempo to the song's tempo so they sit in time.</p>
   <h3>Scale</h3><div class="row" id="scaleRow"></div>
   <h3>Echo</h3><div class="row"><input type="range" id="echo" min="0" max="0.8" step="0.01" aria-label="Echo amount"></div>
 </section>
@@ -379,7 +380,7 @@ function play(on){
   if(!on&&TR.on){TR.on=false;rec=null;for(const id of [...ptrs.keys()])if(String(id)[0]==='L')up(id);curStep=-1;paintGrid()}
   syncUI();
 }
-function setBpm(b){if(TR.on&&A){const t=A.ctx.currentTime;TR.aB=beatAt(t);TR.aT=t}TR.bpm=st.bpm=b;if(A)A.dl.delayTime.setTargetAtTime(60/b*.75,A.ctx.currentTime,.1)}
+function setBpm(b){if(TR.on&&A){const t=A.ctx.currentTime;TR.aB=beatAt(t);TR.aT=t}TR.bpm=st.bpm=b;stems.forEach(x=>{if(x.bpm&&x.src&&A)x.src.playbackRate.setTargetAtTime(b/x.bpm,A.ctx.currentTime,.05)});if(A)A.dl.delayTime.setTargetAtTime(60/b*.75,A.ctx.currentTime,.1)}
 setInterval(()=>{
   if(!A||!TR.on)return;const c=A.ctx,ahead=c.currentTime+.12;
   while(timeAt(TR.next)<ahead){const tt=Math.max(timeAt(TR.next),c.currentTime),s=Math.round(TR.next*4)%16,hits=st.pat.map(r=>r[s]==='x');
@@ -922,13 +923,23 @@ $('#bFilm').onclick=()=>{initAudio();if(FR){wantFilm=false;stopFilm();toast('Fil
 const stems=[];let sid=1;
 function stopStem(x){if(x.src){try{x.src.stop()}catch(e){}x.src.disconnect();x.src=null}}
 function startStem(x){if(!A)return;stopStem(x);const c=A.ctx;let t=c.currentTime+.03;if(TR.on)t=Math.max(t,timeAt(Math.ceil(beatAt(c.currentTime)/4-1e-6)*4));
-  const src=c.createBufferSource();src.buffer=x.buf;src.loop=true;src.connect(x.g);src.start(t);x.src=src;x.on=true}
+  const src=c.createBufferSource();src.buffer=x.buf;src.loop=true;if(x.bpm)src.playbackRate.value=st.bpm/x.bpm;src.connect(x.g);src.start(t);x.src=src;x.on=true}
 function renderStems(){const el=$('#stemList');el.textContent='';
   stems.forEach(x=>{const row=document.createElement('div');row.className='loop';const nm=document.createElement('span');nm.className='nm';nm.textContent=`${x.name} · ${x.buf.duration.toFixed(1)} s`;
     const vol=document.createElement('input');vol.type='range';vol.min=0;vol.max=1.4;vol.step=.01;vol.value=x.g.gain.value;vol.setAttribute('aria-label','Volume of '+x.name);vol.style.width='100px';vol.oninput=()=>x.g.gain.setTargetAtTime(+vol.value,A.ctx.currentTime,.03);
     const pl=document.createElement('button');pl.className='chip';pl.textContent=x.on?'Stop':'Play';pl.onclick=()=>{if(x.on){stopStem(x);x.on=false}else startStem(x);renderStems()};
     const del=document.createElement('button');del.className='chip';del.textContent='Remove';del.onclick=()=>{stopStem(x);x.g.disconnect();stems.splice(stems.indexOf(x),1);renderStems()};
     row.append(nm,vol,pl,del);el.appendChild(row)})}
+const PRESET_STEMS=[['choir-ooh','Choir ooh'],['om-chant','Om chant'],['gospel-aah','Gospel aah'],['soul-adlibs','Soul ad-libs'],['breath-textures','Breaths'],['tribal-chant','Tribal chant']];
+PRESET_STEMS.forEach(([f,n])=>{const b=document.createElement('button');b.className='chip';b.textContent='＋ '+n;b.dataset.stem=f;
+  b.onclick=async()=>{initAudio();if(!A)return;if(stems.some(x=>x.preset===f)){toast(n+' is already in your stems.');return}
+    b.disabled=true;const was=b.textContent;b.textContent='Loading…';
+    try{const r=await fetch('stems/'+f+'.mp3');if(!r.ok)throw 0;const buf=await A.ctx.decodeAudioData(await r.arrayBuffer()),gn=A.ctx.createGain();gn.gain.value=.9;gn.connect(A.bus);
+      const x={id:sid++,name:n,preset:f,bpm:78,buf,g:gn,src:null,on:false};stems.push(x);startStem(x);S.instr.add('Vocal stems');renderStems();
+      toast(TR.on?n+' starts on the next bar.':n+' is looping. Start the beat to lock it to the bar.')}
+    catch(err){toast(n+' could not be loaded. Check your connection.')}
+    b.disabled=false;b.textContent=was}
+  ;$('#presetStems').appendChild(b)});
 $('#stemFile').onchange=async e=>{
   const fs=[...(e.target.files||[])];e.target.value='';if(!fs.length)return;initAudio();if(!A)return;
   for(const f of fs){try{const buf=await A.ctx.decodeAudioData(await f.arrayBuffer()),gn=A.ctx.createGain();gn.gain.value=.9;gn.connect(A.bus);
