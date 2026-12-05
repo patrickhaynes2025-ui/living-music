@@ -220,21 +220,24 @@ function initAudio(){
   const bus=c.createGain(),mix=c.createGain(),comp=c.createDynamicsCompressor(),master=c.createGain(),an=c.createAnalyser();
   comp.threshold.value=-18;comp.ratio.value=4;master.gain.value=.85;an.fftSize=1024;an.smoothingTimeConstant=.78;
   const dry8=c.createGain(),wet8=c.createGain(),orb=c.createPanner();
-  orb.panningModel='HRTF';orb.distanceModel='inverse';orb.refDistance=1;orb.rolloffFactor=.5;
-  dry8.gain.value=st.d8?0:1;wet8.gain.value=st.d8?1.25:0;
-  bus.connect(dry8);dry8.connect(mix);bus.connect(orb);orb.connect(wet8);wet8.connect(mix);
+  // 8D: everything is summed to mono and placed by an HRTF panner that circles the head, spirals nearer and farther,
+  // rises and dips, and is muffled when behind you. The reverb tail circles on the opposite side.
+  const shade=c.createBiquadFilter(),orb2=c.createPanner(),rvDry=c.createGain(),rvWet=c.createGain(),drDry=c.createGain(),drWet=c.createGain();
+  for(const o of [orb,orb2]){o.panningModel='HRTF';o.distanceModel='inverse';o.refDistance=1;o.rolloffFactor=1;o.channelCount=1;o.channelCountMode='explicit'}
+  shade.type='lowpass';shade.frequency.value=18000;shade.Q.value=.5;
+  bus.connect(dry8);dry8.connect(mix);bus.connect(orb);orb.connect(shade);shade.connect(wet8);wet8.connect(mix);
   mix.connect(comp);comp.connect(master);master.connect(an);an.connect(c.destination);
   const dl=c.createDelay(2),fb=c.createGain(),dlf=c.createBiquadFilter(),dSend=c.createGain();
   dl.delayTime.value=60/st.bpm*.75;fb.gain.value=.4;dlf.type='lowpass';dlf.frequency.value=2600;dSend.gain.value=st.echo;
   mix.connect(dSend);dSend.connect(dl);dl.connect(dlf);dlf.connect(fb);fb.connect(dl);dlf.connect(comp);
   const rv=c.createConvolver(),rSend=c.createGain();rv.buffer=impulse(c,3.6);rSend.gain.value=st.d8?.65:.5;
-  mix.connect(rSend);dlf.connect(rSend);rSend.connect(rv);rv.connect(comp);
-  const drum=c.createGain(),dVerb=c.createGain();drum.gain.value=.8;dVerb.gain.value=.12;drum.connect(comp);drum.connect(dVerb);dVerb.connect(rv);
+  mix.connect(rSend);dlf.connect(rSend);rSend.connect(rv);rv.connect(rvDry);rvDry.connect(comp);rv.connect(orb2);orb2.connect(rvWet);rvWet.connect(comp);
+  const drum=c.createGain(),dVerb=c.createGain();drum.gain.value=.8;dVerb.gain.value=.12;drum.connect(drDry);drDry.connect(comp);drum.connect(drWet);drWet.connect(orb);drum.connect(dVerb);dVerb.connect(rv);
   const nb=c.createBuffer(1,c.sampleRate,c.sampleRate),nd=nb.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
   const recDest=c.createMediaStreamDestination?c.createMediaStreamDestination():null;if(recDest)master.connect(recDest);
-  A={ctx:c,bus,comp,master,an,dSend,dl,rSend,rv,dry8,wet8,orb,drum,noise:nb,dr:null,sample:null,sampleBase:261.63,recDest,
+  A={ctx:c,bus,comp,master,an,dSend,dl,rSend,rv,dry8,wet8,orb,orb2,shade,rvDry,rvWet,drDry,drWet,drum,noise:nb,dr:null,sample:null,sampleBase:261.63,recDest,
      freq:new Uint8Array(an.frequencyBinCount)};
-  c.resume();if(st.drone!=='off')droneSet();
+  set8D(true);c.resume();if(st.drone!=='off')droneSet();
   resetSession();startAudioRec();if(wantFilm)startFilm();
 }
 const ENV={Glass:{a:.012,p:.3,s:.11,d:.35,r:.28,rt:1},Pad:{a:.4,p:.15,s:.15,d:1,r:.7,rt:0},Pluck:{a:.005,p:.34,s:0,d:.24,r:.2,rt:1},
@@ -300,6 +303,8 @@ function release(v){
   const end=t+r*7;v.stops.forEach(o=>{try{o.stop(end)}catch(e){}});v.stopAll&&v.stopAll(end);
   setTimeout(()=>{try{v.amp.disconnect()}catch(e){}},r*7000+300);
 }
+function set8D(now){if(!A)return;const t=A.ctx.currentTime,k=now?0:.15,on=st.d8,G=(p,v)=>k?p.gain.setTargetAtTime(v,t,k):(p.gain.value=v);
+  G(A.dry8,on?0:1);G(A.wet8,on?1.3:0);G(A.rSend,on?.7:.5);G(A.rvDry,on?.35:1);G(A.rvWet,on?1.6:0);G(A.drDry,on?.25:1);G(A.drWet,on?.9:0)}
 function droneSet(){
   if(!A)return;const ch=CHAKRA.find(x=>x.k===st.drone),c=A.ctx,t=c.currentTime;
   if(!ch||!ch.f){if(A.dr){const d=A.dr;d.out.gain.setTargetAtTime(0,t,.8);d.nodes.forEach(o=>o.stop(t+5));A.dr=null}return}
@@ -576,8 +581,10 @@ function frame(now){
   micTick();conductTick(now);
   loopTick(beatNow());
   const oa=TR.on?beatNow()/8*6.2832:t*.52;
-  if(A&&st.d8){const o=A.orb,X=Math.sin(oa)*2,Z=-Math.cos(oa)*2,Yp=Math.sin(oa*2)*.4,c=A.ctx.currentTime;
-    if(o.positionX){o.positionX.setTargetAtTime(X,c,.03);o.positionY.setTargetAtTime(Yp,c,.03);o.positionZ.setTargetAtTime(Z,c,.03)}else o.setPosition(X,Yp,Z)}
+  if(A&&st.d8){const c=A.ctx.currentTime,rad=1.5+.9*Math.sin(oa*.5),front=Math.cos(oa),
+    place=(o,a,r,y)=>{const X=Math.sin(a)*r,Z=-Math.cos(a)*r;if(o.positionX){o.positionX.setTargetAtTime(X,c,.03);o.positionY.setTargetAtTime(y,c,.03);o.positionZ.setTargetAtTime(Z,c,.03)}else o.setPosition(X,y,Z)};
+    place(A.orb,oa,rad,Math.sin(oa*2)*.8);place(A.orb2,oa+Math.PI,2.4,-Math.sin(oa*2)*.5);
+    A.shade.frequency.setTargetAtTime(2800+(front+1)/2*15000,c,.05);A.wet8.gain.setTargetAtTime(1.15*Math.sqrt(rad),c,.05)}
   stepNebula(dt);
   if(!GLX&&neb2){const w=neb.width,h=neb.height,gr=neb2.createRadialGradient(w/2,h*.45,0,w/2,h*.45,Math.min(w,h)*.6),c=hsl(nebH,.8,.45).map(v=>v*255|0);gr.addColorStop(0,`rgba(${c},${.6+bandL*.4})`);gr.addColorStop(1,'#030409');neb2.fillStyle=gr;neb2.fillRect(0,0,w,h)}
   // overlay: quiet lanes, small light points, thin ripples. The gas is the picture.
@@ -891,7 +898,7 @@ $('#bRec').onclick=recordLoop;
 $('#bConduct').onclick=$('#bConduct2').onclick=()=>{hideIntro();openPanel(null);conductToggle()};
 $('#bMic').onclick=$('#bMic2').onclick=()=>{hideIntro();micToggle()};
 $('#micLv').oninput=e=>{st.micLv=+e.target.value;if(MIC&&A)MIC.gn.gain.setTargetAtTime(st.micLv,A.ctx.currentTime,.05);save()};
-$('#b8d').onclick=()=>{initAudio();st.d8=!st.d8;if(st.d8)S.usedD8=true;if(A){const t=A.ctx.currentTime;A.dry8.gain.setTargetAtTime(st.d8?0:1,t,.15);A.wet8.gain.setTargetAtTime(st.d8?1.25:0,t,.15);A.rSend.gain.setTargetAtTime(st.d8?.65:.5,t,.2)}
+$('#b8d').onclick=()=>{initAudio();st.d8=!st.d8;if(st.d8)S.usedD8=true;set8D(false);
   if(st.d8)toast('8D is on. Use headphones: the sound circles your head once every two bars.');save();syncUI()};
 $('#bFilm').onclick=()=>{initAudio();if(FR){wantFilm=false;stopFilm();toast('Filming stopped. That footage is discarded; the sound recording continues.')}else{wantFilm=true;startFilm();if(FR)toast('Filming from now. Your keepsake will include the film.')}};
 $('#file').onchange=async e=>{
