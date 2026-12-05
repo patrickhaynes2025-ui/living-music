@@ -127,6 +127,10 @@ body.gallery .cam video{opacity:.3}
   <h3>Your voice</h3>
   <div class="row"><button class="chip" id="bMic2" aria-pressed="false">🎙 Sing into the nebula</button><label class="chip" style="cursor:default"><span>Level</span><input type="range" id="micLv" min="0" max="1.6" step="0.01" aria-label="Voice level"></label></div>
   <p class="fine" style="margin:-8px 0 14px">Sing or hum a held note: your voice goes through the echo, the reverb and 8D, is kept in the recording, and paints the nebula in the colour of the note you sing. Wear headphones, or turn the level to zero to paint without hearing yourself.</p>
+  <h3>Vocal stems</h3>
+  <div class="row"><label class="chip">＋ Add vocal stems<input type="file" id="stemFile" accept="audio/*" multiple></label></div>
+  <div class="loops" id="stemList"></div>
+  <p class="fine" style="margin:-4px 0 14px">Isolated vocal tracks, or any stem. Each one loops on its own: when the beat is running it starts on the next bar, and a restart of the beat lines it up again. Stems go through 8D and into your recording. Set the tempo to the song's tempo so they sit in time.</p>
   <h3>Scale</h3><div class="row" id="scaleRow"></div>
   <h3>Echo</h3><div class="row"><input type="range" id="echo" min="0" max="0.8" step="0.01" aria-label="Echo amount"></div>
 </section>
@@ -185,7 +189,7 @@ const neb=$('#neb'),cv=$('#c'),g=cv.getContext('2d');
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SCALES={Pentatonic:[0,2,4,7,9],Dorian:[0,2,3,5,7,9,10],Lydian:[0,2,4,6,7,9,11],Hirajoshi:[0,2,3,7,8],Minor:[0,2,3,5,7,8,10]};
 const NAMES=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
-const INSTR=['Glass','Pad','Pluck','Bass','Bell','Choir','Guitar'];
+const INSTR=['Piano','Glass','Pad','Pluck','Bass','Bell','Choir','Guitar'];
 const CHAKRA=[{k:'off',n:'Off'},{k:'root',n:'Root 396',f:396,h:0},{k:'sacral',n:'Sacral 417',f:417,h:24},{k:'solar',n:'Solar plexus 528',f:528,h:50},{k:'heart',n:'Heart 639',f:639,h:135},{k:'throat',n:'Throat 741',f:741,h:198},{k:'third',n:'Third eye 852',f:852,h:248},{k:'crown',n:'Crown 963',f:963,h:285},{k:'om',n:'Earth Om 136.1',f:136.1,h:16}];
 const BIN=[{n:'Off',v:0},{n:'Theta 6 Hz',v:6},{n:'Schumann 7.83 Hz',v:7.83},{n:'Alpha 10 Hz',v:10}];
 const ROWS=['Kick','Snare','Hat','Perc'],RH=[350,20,190,50];
@@ -232,16 +236,16 @@ function initAudio(){
   mix.connect(dSend);dSend.connect(dl);dl.connect(dlf);dlf.connect(fb);fb.connect(dl);dlf.connect(comp);
   const rv=c.createConvolver(),rSend=c.createGain();rv.buffer=impulse(c,3.6);rSend.gain.value=st.d8?.65:.5;
   mix.connect(rSend);dlf.connect(rSend);rSend.connect(rv);rv.connect(rvDry);rvDry.connect(comp);rv.connect(orb2);orb2.connect(rvWet);rvWet.connect(comp);
-  const drum=c.createGain(),dVerb=c.createGain();drum.gain.value=.8;dVerb.gain.value=.12;drum.connect(drDry);drDry.connect(comp);drum.connect(drWet);drWet.connect(orb);drum.connect(dVerb);dVerb.connect(rv);
+  const drum=c.createGain(),dVerb=c.createGain();drum.gain.value=.8;dVerb.gain.value=.12;const kick=c.createGain();kick.gain.value=.72;kick.connect(comp);drum.connect(drDry);drDry.connect(comp);drum.connect(drWet);drWet.connect(orb);drum.connect(dVerb);dVerb.connect(rv);
   const nb=c.createBuffer(1,c.sampleRate,c.sampleRate),nd=nb.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
   const recDest=c.createMediaStreamDestination?c.createMediaStreamDestination():null;if(recDest)master.connect(recDest);
-  A={ctx:c,bus,comp,master,an,dSend,dl,rSend,rv,dry8,wet8,orb,orb2,shade,rvDry,rvWet,drDry,drWet,drum,noise:nb,dr:null,sample:null,sampleBase:261.63,recDest,
+  A={ctx:c,bus,comp,master,an,dSend,dl,rSend,rv,dry8,wet8,orb,orb2,shade,rvDry,rvWet,drDry,drWet,drum,kick,noise:nb,dr:null,sample:null,sampleBase:261.63,recDest,
      freq:new Uint8Array(an.frequencyBinCount)};
   set8D(true);c.resume();if(st.drone!=='off')droneSet();
   resetSession();startAudioRec();if(wantFilm)startFilm();
 }
 const ENV={Glass:{a:.012,p:.3,s:.11,d:.35,r:.28,rt:1},Pad:{a:.4,p:.15,s:.15,d:1,r:.7,rt:0},Pluck:{a:.005,p:.34,s:0,d:.24,r:.2,rt:1},
- Bass:{a:.01,p:.34,s:.22,d:.25,r:.15,rt:1},Bell:{a:.004,p:.25,s:0,d:.9,r:.6,rt:1},Choir:{a:.18,p:.24,s:.21,d:.5,r:.6,rt:0},Guitar:{a:.004,p:.22,s:.16,d:.9,r:.22,rt:1},'My sound':{a:.006,p:.6,s:.6,d:1,r:.25,rt:1}};
+ Bass:{a:.01,p:.34,s:.22,d:.25,r:.15,rt:1},Bell:{a:.004,p:.25,s:0,d:.9,r:.6,rt:1},Choir:{a:.18,p:.24,s:.21,d:.5,r:.6,rt:0},Piano:{a:.002,p:.42,s:.42,d:1,r:.16,rt:1},Guitar:{a:.004,p:.22,s:.16,d:.9,r:.22,rt:1},'My sound':{a:.006,p:.6,s:.6,d:1,r:.25,rt:1}};
 const VOW=[[270,2290,3010],[530,1840,2480],[730,1090,2440],[570,840,2410],[300,870,2240]];
 function vowel(y){const q=Math.max(0,Math.min(.999,y))*4,i=Math.floor(q),f=q-i;return VOW[i].map((v,k)=>v+(VOW[i+1][k]-v)*f)}
 function lp(c,f,q){const b=c.createBiquadFilter();b.type='lowpass';b.frequency.value=f;b.Q.value=q;return b}
@@ -278,6 +282,16 @@ const BUILD={
     v.on=t=>{v.oscs.forEach(({o})=>{o.detune.cancelScheduledValues(t);o.detune.setValueAtTime(-45,t);o.detune.setTargetAtTime(0,t,.035)});
       v.vg.gain.cancelScheduledValues(t);v.vg.gain.setValueAtTime(0,t);v.vg.gain.setTargetAtTime(vd(v.y),t+.25,.25)};
     v.y=y;v.setY=(y,t)=>{v.y=y;fifth.gain.setTargetAtTime(fg(y),t,.05);v.vg.gain.setTargetAtTime(vd(y),t,.15);cab.frequency.setTargetAtTime(3200+(1-y)*2200,t,.08)}},
+  /* Piano: two slightly detuned strings per partial, stretched (inharmonic) partials that each die away at their own rate,
+     low notes ring longer, a felt-hammer thump on the strike; higher on the screen strikes harder and brighter */
+  Piano(v,c,f,y){
+    const br=y=>1600+(1-y)*7500,fl=lp(c,br(y),.7);fl.connect(v.amp);const parts=[];v.oscs=[];
+    for(let n=1;n<=7;n++){const fn=n*Math.sqrt(1+.00035*n*n);for(const det of [-1.7,1.7]){const o=c.createOscillator(),gg=c.createGain();o.frequency.value=f*fn;o.detune.value=det;gg.gain.value=0;o.connect(gg);gg.connect(fl);o.start();v.stops.push(o);v.oscs.push({o,mul:fn});parts.push({gg,n})}}
+    const dec=n=>Math.max(.18,(2.8-Math.log2(Math.max(v.f,60)/130)*.5)/Math.pow(n,.75));
+    v.on=t=>{const hard=.55+(1-v.y)*.6;parts.forEach(({gg,n})=>{const a=.26/Math.pow(n,1.3)*(n===1?1:hard);gg.gain.cancelScheduledValues(t);gg.gain.setValueAtTime(a,t);gg.gain.setTargetAtTime(0,t+.004,dec(n))});
+      const nz=c.createBufferSource(),bp=c.createBiquadFilter(),ng=c.createGain();nz.buffer=A.noise;bp.type='bandpass';bp.frequency.value=Math.min(5000,v.f*4);bp.Q.value=1.1;env(ng,t,.18*hard,.035);nz.connect(bp);bp.connect(ng);ng.connect(v.amp);nz.start(t,Math.random()*.5);nz.stop(t+.07)};
+    v.y=y;v.setF=(f,t)=>v.oscs.forEach(({o,mul})=>o.frequency.setValueAtTime(f*mul,t));
+    v.setY=(y,t)=>{v.y=y;fl.frequency.setTargetAtTime(br(y),t,.05)}},
   'My sound'(v,c){v.srcs=[];v.setF=()=>{};v.setY=()=>{};
     v.on=t=>{v.srcs.forEach(s=>{s.g.gain.setTargetAtTime(0,t,.05);try{s.s.stop(t+.5)}catch(e){}});const s=c.createBufferSource(),gg=c.createGain();
       s.buffer=A.sample;s.playbackRate.value=v.f/A.sampleBase;s.connect(gg);gg.connect(v.amp);s.start(t);v.srcs=[{s,g:gg}]};
@@ -304,7 +318,7 @@ function release(v){
   setTimeout(()=>{try{v.amp.disconnect()}catch(e){}},r*7000+300);
 }
 function set8D(now){if(!A)return;const t=A.ctx.currentTime,k=now?0:.15,on=st.d8,G=(p,v)=>k?p.gain.setTargetAtTime(v,t,k):(p.gain.value=v);
-  G(A.dry8,on?0:1);G(A.wet8,on?1.3:0);G(A.rSend,on?.7:.5);G(A.rvDry,on?.35:1);G(A.rvWet,on?1.6:0);G(A.drDry,on?.25:1);G(A.drWet,on?.9:0)}
+  G(A.dry8,on?0:1);G(A.wet8,on?1.3:0);G(A.rSend,on?.05:.5);G(A.rvDry,1);G(A.rvWet,0);G(A.drDry,on?0:1);G(A.drWet,on?1:0);G(A.dSend,on?0:st.echo)}
 function droneSet(){
   if(!A)return;const ch=CHAKRA.find(x=>x.k===st.drone),c=A.ctx,t=c.currentTime;
   if(!ch||!ch.f){if(A.dr){const d=A.dr;d.out.gain.setTargetAtTime(0,t,.8);d.nodes.forEach(o=>o.stop(t+5));A.dr=null}return}
@@ -324,7 +338,10 @@ function drum(i,t){
   const c=A.ctx,o=A.drum;
   const tone=(f0,f1,p,d,type)=>{const s=c.createOscillator(),gn=c.createGain();s.type=type||'sine';s.frequency.setValueAtTime(f0,t);s.frequency.exponentialRampToValueAtTime(f1,t+d*.3);env(gn,t,p,d);s.connect(gn);gn.connect(o);s.start(t);s.stop(t+d+.05)};
   const noise=(type,f,q,p,d)=>{const n=c.createBufferSource(),fl=c.createBiquadFilter(),gn=c.createGain();n.buffer=A.noise;fl.type=type;fl.frequency.value=f;fl.Q.value=q;env(gn,t,p,d);n.connect(fl);fl.connect(gn);gn.connect(o);n.start(t,Math.random()*.5);n.stop(t+d+.05)};
-  if(i===0)tone(150,42,1,.45);
+  if(i===0){const k=A.kick,s=c.createOscillator(),gb=c.createGain(),sub=c.createOscillator(),gs=c.createGain(),cl=c.createBufferSource(),hp=c.createBiquadFilter(),gc=c.createGain();
+    s.frequency.setValueAtTime(115,t);s.frequency.exponentialRampToValueAtTime(48,t+.11);env(gb,t,1,.55);s.connect(gb);gb.connect(k);s.start(t);s.stop(t+.6);
+    sub.frequency.setValueAtTime(52,t);sub.frequency.exponentialRampToValueAtTime(40,t+.6);gs.gain.setValueAtTime(.0001,t);gs.gain.exponentialRampToValueAtTime(.85,t+.02);gs.gain.exponentialRampToValueAtTime(.0001,t+.95);sub.connect(gs);gs.connect(k);sub.start(t);sub.stop(t+1);
+    cl.buffer=A.noise;hp.type='highpass';hp.frequency.value=2500;env(gc,t,.22,.012);cl.connect(hp);hp.connect(gc);gc.connect(k);cl.start(t,Math.random()*.5);cl.stop(t+.03)}
   if(i===1){noise('bandpass',1800,.8,.5,.18);tone(200,160,.3,.09,'triangle')}
   if(i===2)noise('highpass',7500,.7,.22,.045);
   if(i===3){noise('bandpass',3200,6,.45,.06);tone(950,800,.18,.05)}
@@ -358,7 +375,7 @@ const beatNow=()=>A&&TR.on?beatAt(A.ctx.currentTime):0;
 let kick=0,kickS=0,curStep=-1;
 function play(on){
   initAudio();if(!A)return;const t=A.ctx.currentTime;
-  if(on&&!TR.on){TR.on=true;S.usedBeat=true;TR.aT=t+.05;TR.aB=0;TR.next=0;layers.forEach(L=>{L.start=-L.len;L.prev=-.001})}
+  if(on&&!TR.on){TR.on=true;S.usedBeat=true;TR.aT=t+.05;TR.aB=0;TR.next=0;layers.forEach(L=>{L.start=-L.len;L.prev=-.001});stems.forEach(x=>x.on&&startStem(x))}
   if(!on&&TR.on){TR.on=false;rec=null;for(const id of [...ptrs.keys()])if(String(id)[0]==='L')up(id);curStep=-1;paintGrid()}
   syncUI();
 }
@@ -581,10 +598,10 @@ function frame(now){
   micTick();conductTick(now);
   loopTick(beatNow());
   const oa=TR.on?beatNow()/8*6.2832:t*.52;
-  if(A&&st.d8){const c=A.ctx.currentTime,rad=1.5+.9*Math.sin(oa*.5),front=Math.cos(oa),
+  if(A&&st.d8){const c=A.ctx.currentTime,rad=1.15+.35*Math.sin(oa*.5),front=Math.cos(oa),
     place=(o,a,r,y)=>{const X=Math.sin(a)*r,Z=-Math.cos(a)*r;if(o.positionX){o.positionX.setTargetAtTime(X,c,.03);o.positionY.setTargetAtTime(y,c,.03);o.positionZ.setTargetAtTime(Z,c,.03)}else o.setPosition(X,y,Z)};
-    place(A.orb,oa,rad,Math.sin(oa*2)*.8);place(A.orb2,oa+Math.PI,2.4,-Math.sin(oa*2)*.5);
-    A.shade.frequency.setTargetAtTime(2800+(front+1)/2*15000,c,.05);A.wet8.gain.setTargetAtTime(1.15*Math.sqrt(rad),c,.05)}
+    place(A.orb,oa,rad,Math.sin(oa*2)*.5);
+    A.shade.frequency.setTargetAtTime(6500+(front+1)/2*13000,c,.05);A.wet8.gain.setTargetAtTime(1.2*Math.sqrt(rad),c,.05)}
   stepNebula(dt);
   if(!GLX&&neb2){const w=neb.width,h=neb.height,gr=neb2.createRadialGradient(w/2,h*.45,0,w/2,h*.45,Math.min(w,h)*.6),c=hsl(nebH,.8,.45).map(v=>v*255|0);gr.addColorStop(0,`rgba(${c},${.6+bandL*.4})`);gr.addColorStop(1,'#030409');neb2.fillStyle=gr;neb2.fillRect(0,0,w,h)}
   // overlay: quiet lanes, small light points, thin ripples. The gas is the picture.
@@ -893,7 +910,7 @@ function openPanel(k){
 document.querySelectorAll('[data-panel]').forEach(b=>b.onclick=()=>{initAudio();hideIntro();openPanel(b.dataset.panel)});
 $('#bPlay').onclick=()=>play(!TR.on);
 $('#bpm').oninput=e=>{setBpm(+e.target.value);save();syncUI()};
-$('#echo').oninput=e=>{st.echo=+e.target.value;if(A)A.dSend.gain.setTargetAtTime(st.echo,A.ctx.currentTime,.05);save()};
+$('#echo').oninput=e=>{st.echo=+e.target.value;if(st.d8&&+e.target.value)toast('Echo is muted while 8D is on, so the sound stays dry and close.');if(A&&!st.d8)A.dSend.gain.setTargetAtTime(st.echo,A.ctx.currentTime,.05);save()};
 $('#bRec').onclick=recordLoop;
 $('#bConduct').onclick=$('#bConduct2').onclick=()=>{hideIntro();openPanel(null);conductToggle()};
 $('#bMic').onclick=$('#bMic2').onclick=()=>{hideIntro();micToggle()};
@@ -901,6 +918,24 @@ $('#micLv').oninput=e=>{st.micLv=+e.target.value;if(MIC&&A)MIC.gn.gain.setTarget
 $('#b8d').onclick=()=>{initAudio();st.d8=!st.d8;if(st.d8)S.usedD8=true;set8D(false);
   if(st.d8)toast('8D is on. Use headphones: the sound circles your head once every two bars.');save();syncUI()};
 $('#bFilm').onclick=()=>{initAudio();if(FR){wantFilm=false;stopFilm();toast('Filming stopped. That footage is discarded; the sound recording continues.')}else{wantFilm=true;startFilm();if(FR)toast('Filming from now. Your keepsake will include the film.')}};
+/* vocal stems: looping audio files that ride the beat */
+const stems=[];let sid=1;
+function stopStem(x){if(x.src){try{x.src.stop()}catch(e){}x.src.disconnect();x.src=null}}
+function startStem(x){if(!A)return;stopStem(x);const c=A.ctx;let t=c.currentTime+.03;if(TR.on)t=Math.max(t,timeAt(Math.ceil(beatAt(c.currentTime)/4-1e-6)*4));
+  const src=c.createBufferSource();src.buffer=x.buf;src.loop=true;src.connect(x.g);src.start(t);x.src=src;x.on=true}
+function renderStems(){const el=$('#stemList');el.textContent='';
+  stems.forEach(x=>{const row=document.createElement('div');row.className='loop';const nm=document.createElement('span');nm.className='nm';nm.textContent=`${x.name} · ${x.buf.duration.toFixed(1)} s`;
+    const vol=document.createElement('input');vol.type='range';vol.min=0;vol.max=1.4;vol.step=.01;vol.value=x.g.gain.value;vol.setAttribute('aria-label','Volume of '+x.name);vol.style.width='100px';vol.oninput=()=>x.g.gain.setTargetAtTime(+vol.value,A.ctx.currentTime,.03);
+    const pl=document.createElement('button');pl.className='chip';pl.textContent=x.on?'Stop':'Play';pl.onclick=()=>{if(x.on){stopStem(x);x.on=false}else startStem(x);renderStems()};
+    const del=document.createElement('button');del.className='chip';del.textContent='Remove';del.onclick=()=>{stopStem(x);x.g.disconnect();stems.splice(stems.indexOf(x),1);renderStems()};
+    row.append(nm,vol,pl,del);el.appendChild(row)})}
+$('#stemFile').onchange=async e=>{
+  const fs=[...(e.target.files||[])];e.target.value='';if(!fs.length)return;initAudio();if(!A)return;
+  for(const f of fs){try{const buf=await A.ctx.decodeAudioData(await f.arrayBuffer()),gn=A.ctx.createGain();gn.gain.value=.9;gn.connect(A.bus);
+      const x={id:sid++,name:f.name.replace(/\.[^.]+$/,''),buf,g:gn,src:null,on:false};stems.push(x);startStem(x);S.instr.add('Vocal stems')}
+    catch(err){toast(f.name+' could not be read as audio. Try WAV, MP3 or M4A.')}}
+  renderStems();if(stems.length)toast(TR.on?'Stems start on the next bar.':'Stems are looping. Start the beat to lock them to the bar.');
+};
 $('#file').onchange=async e=>{
   const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;initAudio();if(!A)return;
   try{const buf=await A.ctx.decodeAudioData(await f.arrayBuffer());const d=buf.getChannelData(0);let s=0;while(s<d.length&&Math.abs(d[s])<.02)s++;
