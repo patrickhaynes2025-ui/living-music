@@ -185,7 +185,7 @@ const neb=$('#neb'),cv=$('#c'),g=cv.getContext('2d');
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SCALES={Pentatonic:[0,2,4,7,9],Dorian:[0,2,3,5,7,9,10],Lydian:[0,2,4,6,7,9,11],Hirajoshi:[0,2,3,7,8],Minor:[0,2,3,5,7,8,10]};
 const NAMES=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
-const INSTR=['Glass','Pad','Pluck','Bass','Bell','Choir'];
+const INSTR=['Glass','Pad','Pluck','Bass','Bell','Choir','Guitar'];
 const CHAKRA=[{k:'off',n:'Off'},{k:'root',n:'Root 396',f:396,h:0},{k:'sacral',n:'Sacral 417',f:417,h:24},{k:'solar',n:'Solar plexus 528',f:528,h:50},{k:'heart',n:'Heart 639',f:639,h:135},{k:'throat',n:'Throat 741',f:741,h:198},{k:'third',n:'Third eye 852',f:852,h:248},{k:'crown',n:'Crown 963',f:963,h:285},{k:'om',n:'Earth Om 136.1',f:136.1,h:16}];
 const BIN=[{n:'Off',v:0},{n:'Theta 6 Hz',v:6},{n:'Schumann 7.83 Hz',v:7.83},{n:'Alpha 10 Hz',v:10}];
 const ROWS=['Kick','Snare','Hat','Perc'],RH=[350,20,190,50];
@@ -220,25 +220,28 @@ function initAudio(){
   const bus=c.createGain(),mix=c.createGain(),comp=c.createDynamicsCompressor(),master=c.createGain(),an=c.createAnalyser();
   comp.threshold.value=-18;comp.ratio.value=4;master.gain.value=.85;an.fftSize=1024;an.smoothingTimeConstant=.78;
   const dry8=c.createGain(),wet8=c.createGain(),orb=c.createPanner();
-  orb.panningModel='HRTF';orb.distanceModel='inverse';orb.refDistance=1;orb.rolloffFactor=.5;
-  dry8.gain.value=st.d8?0:1;wet8.gain.value=st.d8?1.25:0;
-  bus.connect(dry8);dry8.connect(mix);bus.connect(orb);orb.connect(wet8);wet8.connect(mix);
+  // 8D: everything is summed to mono and placed by an HRTF panner that circles the head, spirals nearer and farther,
+  // rises and dips, and is muffled when behind you. The reverb tail circles on the opposite side.
+  const shade=c.createBiquadFilter(),orb2=c.createPanner(),rvDry=c.createGain(),rvWet=c.createGain(),drDry=c.createGain(),drWet=c.createGain();
+  for(const o of [orb,orb2]){o.panningModel='HRTF';o.distanceModel='inverse';o.refDistance=1;o.rolloffFactor=1;o.channelCount=1;o.channelCountMode='explicit'}
+  shade.type='lowpass';shade.frequency.value=18000;shade.Q.value=.5;
+  bus.connect(dry8);dry8.connect(mix);bus.connect(orb);orb.connect(shade);shade.connect(wet8);wet8.connect(mix);
   mix.connect(comp);comp.connect(master);master.connect(an);an.connect(c.destination);
   const dl=c.createDelay(2),fb=c.createGain(),dlf=c.createBiquadFilter(),dSend=c.createGain();
   dl.delayTime.value=60/st.bpm*.75;fb.gain.value=.4;dlf.type='lowpass';dlf.frequency.value=2600;dSend.gain.value=st.echo;
   mix.connect(dSend);dSend.connect(dl);dl.connect(dlf);dlf.connect(fb);fb.connect(dl);dlf.connect(comp);
   const rv=c.createConvolver(),rSend=c.createGain();rv.buffer=impulse(c,3.6);rSend.gain.value=st.d8?.65:.5;
-  mix.connect(rSend);dlf.connect(rSend);rSend.connect(rv);rv.connect(comp);
-  const drum=c.createGain(),dVerb=c.createGain();drum.gain.value=.8;dVerb.gain.value=.12;drum.connect(comp);drum.connect(dVerb);dVerb.connect(rv);
+  mix.connect(rSend);dlf.connect(rSend);rSend.connect(rv);rv.connect(rvDry);rvDry.connect(comp);rv.connect(orb2);orb2.connect(rvWet);rvWet.connect(comp);
+  const drum=c.createGain(),dVerb=c.createGain();drum.gain.value=.8;dVerb.gain.value=.12;drum.connect(drDry);drDry.connect(comp);drum.connect(drWet);drWet.connect(orb);drum.connect(dVerb);dVerb.connect(rv);
   const nb=c.createBuffer(1,c.sampleRate,c.sampleRate),nd=nb.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
   const recDest=c.createMediaStreamDestination?c.createMediaStreamDestination():null;if(recDest)master.connect(recDest);
-  A={ctx:c,bus,comp,master,an,dSend,dl,rSend,rv,dry8,wet8,orb,drum,noise:nb,dr:null,sample:null,sampleBase:261.63,recDest,
+  A={ctx:c,bus,comp,master,an,dSend,dl,rSend,rv,dry8,wet8,orb,orb2,shade,rvDry,rvWet,drDry,drWet,drum,noise:nb,dr:null,sample:null,sampleBase:261.63,recDest,
      freq:new Uint8Array(an.frequencyBinCount)};
-  c.resume();if(st.drone!=='off')droneSet();
+  set8D(true);c.resume();if(st.drone!=='off')droneSet();
   resetSession();startAudioRec();if(wantFilm)startFilm();
 }
 const ENV={Glass:{a:.012,p:.3,s:.11,d:.35,r:.28,rt:1},Pad:{a:.4,p:.15,s:.15,d:1,r:.7,rt:0},Pluck:{a:.005,p:.34,s:0,d:.24,r:.2,rt:1},
- Bass:{a:.01,p:.34,s:.22,d:.25,r:.15,rt:1},Bell:{a:.004,p:.25,s:0,d:.9,r:.6,rt:1},Choir:{a:.18,p:.24,s:.21,d:.5,r:.6,rt:0},'My sound':{a:.006,p:.6,s:.6,d:1,r:.25,rt:1}};
+ Bass:{a:.01,p:.34,s:.22,d:.25,r:.15,rt:1},Bell:{a:.004,p:.25,s:0,d:.9,r:.6,rt:1},Choir:{a:.18,p:.24,s:.21,d:.5,r:.6,rt:0},Guitar:{a:.004,p:.22,s:.16,d:.9,r:.22,rt:1},'My sound':{a:.006,p:.6,s:.6,d:1,r:.25,rt:1}};
 const VOW=[[270,2290,3010],[530,1840,2480],[730,1090,2440],[570,840,2410],[300,870,2240]];
 function vowel(y){const q=Math.max(0,Math.min(.999,y))*4,i=Math.floor(q),f=q-i;return VOW[i].map((v,k)=>v+(VOW[i+1][k]-v)*f)}
 function lp(c,f,q){const b=c.createBiquadFilter();b.type='lowpass';b.frequency.value=f;b.Q.value=q;return b}
@@ -261,6 +264,20 @@ const BUILD={
   Choir(v,c,f,y){const src=c.createGain();stack(v,c,f,[['sawtooth',1,-7,.5],['sawtooth',1,7,.5],['sawtooth',2,0,.1]],src);vib(v,c,14,5.6);
     const F=vowel(y),fs=[0,1,2].map(i=>{const b=c.createBiquadFilter();b.type='bandpass';b.Q.value=[7,11,13][i];b.frequency.value=F[i];src.connect(b);const gg=c.createGain();gg.gain.value=[3.4,2.4,1.3][i];b.connect(gg);gg.connect(v.amp);return b});
     v.setY=(y,t)=>{const F=vowel(y);fs.forEach((b,i)=>b.frequency.setTargetAtTime(F[i],t,.06))}},
+  /* 80s rock lead: detuned saws into a hard-clipping amp and a 4x12 cabinet. Low on the screen adds the fifth for power chords; high up sings with wide vibrato */
+  Guitar(v,c,f,y){
+    const pre=c.createGain(),ws=c.createWaveShaper(),hp=c.createBiquadFilter(),mid=c.createBiquadFilter(),cab=c.createBiquadFilter(),cab2=c.createBiquadFilter(),fifth=c.createGain();
+    pre.gain.value=7;const N=2048,cv=new Float32Array(N),k=55;for(let i=0;i<N;i++){const x=i/(N-1)*2-1;cv[i]=(1+k)*x/(1+k*Math.abs(x))}ws.curve=cv;ws.oversample='4x';
+    hp.type='highpass';hp.frequency.value=95;mid.type='peaking';mid.frequency.value=850;mid.Q.value=.9;mid.gain.value=6;
+    cab.type='lowpass';cab.frequency.value=4300;cab.Q.value=.8;cab2.type='peaking';cab2.frequency.value=2600;cab2.Q.value=2;cab2.gain.value=-5;
+    pre.connect(ws);ws.connect(hp);hp.connect(mid);mid.connect(cab2);cab2.connect(cab);cab.connect(v.amp);
+    stack(v,c,f,[['sawtooth',1,0,.5],['sawtooth',1,7,.4],['square',.5,0,.15]],pre);
+    const fo=c.createOscillator();fo.type='sawtooth';fo.frequency.value=f*1.5;fo.connect(fifth);fifth.connect(pre);fo.start();v.stops.push(fo);v.oscs.push({o:fo,mul:1.5});
+    const fg=y=>y>.55?Math.min(.55,(y-.55)*2.2):0;fifth.gain.value=fg(y);
+    vib(v,c,0,6.2);const vd=y=>Math.max(0,.55-y)*55;
+    v.on=t=>{v.oscs.forEach(({o})=>{o.detune.cancelScheduledValues(t);o.detune.setValueAtTime(-45,t);o.detune.setTargetAtTime(0,t,.035)});
+      v.vg.gain.cancelScheduledValues(t);v.vg.gain.setValueAtTime(0,t);v.vg.gain.setTargetAtTime(vd(v.y),t+.25,.25)};
+    v.y=y;v.setY=(y,t)=>{v.y=y;fifth.gain.setTargetAtTime(fg(y),t,.05);v.vg.gain.setTargetAtTime(vd(y),t,.15);cab.frequency.setTargetAtTime(3200+(1-y)*2200,t,.08)}},
   'My sound'(v,c){v.srcs=[];v.setF=()=>{};v.setY=()=>{};
     v.on=t=>{v.srcs.forEach(s=>{s.g.gain.setTargetAtTime(0,t,.05);try{s.s.stop(t+.5)}catch(e){}});const s=c.createBufferSource(),gg=c.createGain();
       s.buffer=A.sample;s.playbackRate.value=v.f/A.sampleBase;s.connect(gg);gg.connect(v.amp);s.start(t);v.srcs=[{s,g:gg}]};
@@ -286,6 +303,8 @@ function release(v){
   const end=t+r*7;v.stops.forEach(o=>{try{o.stop(end)}catch(e){}});v.stopAll&&v.stopAll(end);
   setTimeout(()=>{try{v.amp.disconnect()}catch(e){}},r*7000+300);
 }
+function set8D(now){if(!A)return;const t=A.ctx.currentTime,k=now?0:.15,on=st.d8,G=(p,v)=>k?p.gain.setTargetAtTime(v,t,k):(p.gain.value=v);
+  G(A.dry8,on?0:1);G(A.wet8,on?1.3:0);G(A.rSend,on?.7:.5);G(A.rvDry,on?.35:1);G(A.rvWet,on?1.6:0);G(A.drDry,on?.25:1);G(A.drWet,on?.9:0)}
 function droneSet(){
   if(!A)return;const ch=CHAKRA.find(x=>x.k===st.drone),c=A.ctx,t=c.currentTime;
   if(!ch||!ch.f){if(A.dr){const d=A.dr;d.out.gain.setTargetAtTime(0,t,.8);d.nodes.forEach(o=>o.stop(t+5));A.dr=null}return}
@@ -336,7 +355,7 @@ function flush(R){return new Promise(res=>{if(!R||R.mr.state!=='recording')retur
 const TR={on:false,bpm:st.bpm,aT:0,aB:0,next:0};
 const beatAt=t=>TR.aB+(t-TR.aT)*TR.bpm/60,timeAt=b=>TR.aT+(b-TR.aB)*60/TR.bpm;
 const beatNow=()=>A&&TR.on?beatAt(A.ctx.currentTime):0;
-let kick=0,curStep=-1;
+let kick=0,kickS=0,curStep=-1;
 function play(on){
   initAudio();if(!A)return;const t=A.ctx.currentTime;
   if(on&&!TR.on){TR.on=true;S.usedBeat=true;TR.aT=t+.05;TR.aB=0;TR.next=0;layers.forEach(L=>{L.start=-L.len;L.prev=-.001})}
@@ -388,8 +407,8 @@ const ptrs=new Map(),ripples=[],parts=[],shots=[];
 let lastInput=-1e9,lastHue=210,lastNote=null;
 function burst(x,y,h,n){if(RM)n=Math.ceil(n/3);for(let i=0;i<n&&parts.length<500;i++){const a=Math.random()*6.283,s=.4+Math.random()*2.4;parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-.3,h:h+Math.random()*30-15,life:1})}}
 function noteHit(m,x,y,h,kind,big,ln){
-  glow[ln!=null?ln:laneAt(x)]=1;lastHue=h;lastNote=m;ripples.push({x,y,h,r:big?8:5,life:1,s:big?2.6:1.8});burst(x,y,h,big?10:5);
-  shots.push({x,y,h,r:big?.0045:.003,a:big?.55:.35});
+  glow[ln!=null?ln:laneAt(x)]=1;lastHue=h;lastNote=m;ripples.push({x,y,h,r:big?8:5,life:1,s:big?2.6:1.8});burst(x,y,h,big?5:2);
+  shots.push({x,y,h,r:big?.004:.0028,a:big?.3:.18});
   if(kind!=='ghost'){S.notes++;S.pc[m%12]++}
 }
 /* lnF: a lane chosen by the caller (conductor hands and the voice pick the note by height or by pitch, not by x) */
@@ -506,7 +525,7 @@ function simResize(){
 }
 const CEN=[.5,.55];
 function bindAdv(dt,diss,spl){
-  const u=GLX.ua;gl.uniform1i(u.D,0);gl.uniform1f(u.T,simT);gl.uniform1f(u.dt,dt);gl.uniform1f(u.diss,diss);gl.uniform1f(u.asp,W/H);gl.uniform1f(u.turb,1+bandM*1.5);gl.uniform2f(u.C,CEN[0],CEN[1]);
+  const u=GLX.ua;gl.uniform1i(u.D,0);gl.uniform1f(u.T,simT);gl.uniform1f(u.dt,dt);gl.uniform1f(u.diss,diss);gl.uniform1f(u.asp,W/H);gl.uniform1f(u.turb,1+bandM*.45);gl.uniform2f(u.C,CEN[0],CEN[1]);
   const sv=new Float32Array(32),sc=new Float32Array(24);spl.slice(0,8).forEach((s,i)=>{sv.set([s.x,s.y,s.r,s.a],i*4);sc.set(s.c,i*3)});
   gl.uniform4fv(u.S,sv);gl.uniform3fv(u.SC,sc);gl.uniform1i(u.N,Math.min(8,spl.length));
   const pu=new Float32Array(8),ps=dt?pushes.slice(0,2):[];ps.forEach((q,i)=>pu.set(q,i*4));gl.uniform4fv(u.PU,pu);gl.uniform1i(u.NP,ps.length);
@@ -516,17 +535,17 @@ function hsl(h,s,l){h=((h%360)+360)%360/360;const f=n=>{const k=(n+h*12)%12;retu
 let nebH=210,bandL=0,bandM=0,bandH=0,simT=Math.random()*500,rScale=.6,ftAvg=16,lastScaleChange=0;
 function nebSize(){const s=dpr*rScale;neb.width=Math.max(1,Math.round(W*s));neb.height=Math.max(1,Math.round(H*s))}
 function drawUniforms(w,h,gainV){
-  const u=GLX.ud;gl.uniform1i(u.D,0);gl.uniform1f(u.T,simT);gl.uniform1f(u.Lo,bandL);gl.uniform1f(u.Mi,bandM);gl.uniform1f(u.Hi,bandH);gl.uniform1f(u.B,kick);gl.uniform1f(u.asp,w/h);gl.uniform1f(u.gain,gainV);gl.uniform2f(u.C,CEN[0],CEN[1]);
+  const u=GLX.ud;gl.uniform1i(u.D,0);gl.uniform1f(u.T,simT);gl.uniform1f(u.Lo,bandL*.5);gl.uniform1f(u.Mi,bandM*.35);gl.uniform1f(u.Hi,bandH*.45);gl.uniform1f(u.B,kickS*.45);gl.uniform1f(u.asp,w/h);gl.uniform1f(u.gain,gainV);gl.uniform2f(u.C,CEN[0],CEN[1]);
   gl.uniform3fv(u.C1,hsl(nebH,.75,.3));gl.uniform3fv(u.C2,hsl(nebH+46,.7,.42));gl.uniform3fv(u.C3,hsl(nebH-26,.95,.72));
 }
 function stepNebula(dt){
   const ch=CHAKRA.find(x=>x.k===st.drone),tgt=ch&&ch.f?ch.h:252;
-  nebH=(nebH+(((tgt-nebH+540)%360)-180)*.02+360)%360;kick*=.9;simT+=dt*(1+bandM*.6);
+  nebH=(nebH+(((tgt-nebH+540)%360)-180)*.02+360)%360;kick*=.9;kickS+=(kick-kickS)*.1;simT+=dt*(1+bandM*.15);
   if(!GLX){return}
   // collect splats: every held note keeps pouring gas; each new note adds a puff
   const spl=[],dtk=Math.min(dt,.05)*60;
   for(const s of shots.splice(0)){spl.push({x:s.x/W,y:1-s.y/H,r:s.r,a:s.a,c:hsl(s.h,.9,.55)})}
-  for(const p of ptrs.values()){spl.push({x:p.x/W,y:1-p.y/H,r:.0012+.0022*p.e,a:(.013+.026*p.e)*dtk*(p.kind==='ghost'?.6:1),c:hsl(p.h,.9,.55)})}
+  for(const p of ptrs.values()){spl.push({x:p.x/W,y:1-p.y/H,r:.0012+.0022*p.e,a:(.01+.02*p.e)*dtk*(p.kind==='ghost'?.6:1),c:hsl(p.h,.9,.55)})}
   gl.useProgram(GLX.adv);bindAdv(dt,gallery?Math.pow(.9965,dtk):(GLX.precise?Math.pow(.99993,dtk):1),spl.slice(-8));
   gl.bindFramebuffer(gl.FRAMEBUFFER,GLX.B.f);gl.viewport(0,0,GLX.sw,GLX.sh);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,GLX.A.t);gl.drawArrays(gl.TRIANGLES,0,3);
   [GLX.A,GLX.B]=[GLX.B,GLX.A];
@@ -558,12 +577,14 @@ function frame(now){
   if(now-lastScaleChange>2500){if(ftAvg>26&&rScale>.3){rScale*=.82;nebSize();lastScaleChange=now}else if(ftAvg<15&&rScale<.75){rScale=Math.min(.75,rScale*1.12);nebSize();lastScaleChange=now}}
   attract(now,t);
   if(A){A.an.getByteFrequencyData(A.freq);const F=A.freq,band=(a,b)=>{let s=0;for(let i=a;i<b;i++)s+=F[i];return s/((b-a)*255)};
-    bandL+=(band(1,8)-bandL)*.25;bandM+=(band(8,60)-bandM)*.2;bandH+=(band(60,220)-bandH)*.3}
+    bandL+=(band(1,8)-bandL)*.06;bandM+=(band(8,60)-bandM)*.04;bandH+=(band(60,220)-bandH)*.07}
   micTick();conductTick(now);
   loopTick(beatNow());
   const oa=TR.on?beatNow()/8*6.2832:t*.52;
-  if(A&&st.d8){const o=A.orb,X=Math.sin(oa)*2,Z=-Math.cos(oa)*2,Yp=Math.sin(oa*2)*.4,c=A.ctx.currentTime;
-    if(o.positionX){o.positionX.setTargetAtTime(X,c,.03);o.positionY.setTargetAtTime(Yp,c,.03);o.positionZ.setTargetAtTime(Z,c,.03)}else o.setPosition(X,Yp,Z)}
+  if(A&&st.d8){const c=A.ctx.currentTime,rad=1.5+.9*Math.sin(oa*.5),front=Math.cos(oa),
+    place=(o,a,r,y)=>{const X=Math.sin(a)*r,Z=-Math.cos(a)*r;if(o.positionX){o.positionX.setTargetAtTime(X,c,.03);o.positionY.setTargetAtTime(y,c,.03);o.positionZ.setTargetAtTime(Z,c,.03)}else o.setPosition(X,y,Z)};
+    place(A.orb,oa,rad,Math.sin(oa*2)*.8);place(A.orb2,oa+Math.PI,2.4,-Math.sin(oa*2)*.5);
+    A.shade.frequency.setTargetAtTime(2800+(front+1)/2*15000,c,.05);A.wet8.gain.setTargetAtTime(1.15*Math.sqrt(rad),c,.05)}
   stepNebula(dt);
   if(!GLX&&neb2){const w=neb.width,h=neb.height,gr=neb2.createRadialGradient(w/2,h*.45,0,w/2,h*.45,Math.min(w,h)*.6),c=hsl(nebH,.8,.45).map(v=>v*255|0);gr.addColorStop(0,`rgba(${c},${.6+bandL*.4})`);gr.addColorStop(1,'#030409');neb2.fillStyle=gr;neb2.fillRect(0,0,w,h)}
   // overlay: quiet lanes, small light points, thin ripples. The gas is the picture.
@@ -877,7 +898,7 @@ $('#bRec').onclick=recordLoop;
 $('#bConduct').onclick=$('#bConduct2').onclick=()=>{hideIntro();openPanel(null);conductToggle()};
 $('#bMic').onclick=$('#bMic2').onclick=()=>{hideIntro();micToggle()};
 $('#micLv').oninput=e=>{st.micLv=+e.target.value;if(MIC&&A)MIC.gn.gain.setTargetAtTime(st.micLv,A.ctx.currentTime,.05);save()};
-$('#b8d').onclick=()=>{initAudio();st.d8=!st.d8;if(st.d8)S.usedD8=true;if(A){const t=A.ctx.currentTime;A.dry8.gain.setTargetAtTime(st.d8?0:1,t,.15);A.wet8.gain.setTargetAtTime(st.d8?1.25:0,t,.15);A.rSend.gain.setTargetAtTime(st.d8?.65:.5,t,.2)}
+$('#b8d').onclick=()=>{initAudio();st.d8=!st.d8;if(st.d8)S.usedD8=true;set8D(false);
   if(st.d8)toast('8D is on. Use headphones: the sound circles your head once every two bars.');save();syncUI()};
 $('#bFilm').onclick=()=>{initAudio();if(FR){wantFilm=false;stopFilm();toast('Filming stopped. That footage is discarded; the sound recording continues.')}else{wantFilm=true;startFilm();if(FR)toast('Filming from now. Your keepsake will include the film.')}};
 $('#file').onchange=async e=>{
