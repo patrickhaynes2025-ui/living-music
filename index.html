@@ -169,7 +169,7 @@ body.gallery .cam video{opacity:.3}
   <div class="row"><button class="chip" id="bNew">New nebula</button><button class="chip" id="bFilm" aria-pressed="false">Film the session</button></div>
   <div class="row"><button class="chip" id="bFull">Fullscreen</button><button class="chip" id="bGallery">Gallery mode</button></div>
   <div class="row"><button class="chip" id="bConduct2" aria-pressed="false">✋ Conduct with your hands</button></div>
-  <p class="fine">Conducting uses the camera to follow your hands. It runs on this device; no picture is recorded or sent anywhere. Open hand plays and its height picks the note; a fist is silence. Bring in your left hand to lead the band: raise it to swell, open it to start the beat, close it to stop.</p>
+  <p class="fine">Conducting uses the camera to follow your hands. It runs on this device; no picture is recorded or sent anywhere. Raise a finger to play and its height picks the note; a fist is silence. Raise more fingers to build a chord: each finger adds a harmony note from the scale, and the fourth adds the octave, and pinch thumb and index together to soften the tone. Bring in your left hand to lead the band: raise it to swell, open it to start the beat, close it to stop.</p>
   <p class="fine">Gallery mode hides the controls, plays by itself when nobody is touching, and lets the gas slowly fade so the nebula keeps changing for each visitor.</p>
 </section>
 
@@ -719,7 +719,7 @@ async function conductToggle(){
     try{me.lm=await V.HandLandmarker.createFromOptions(fs,opt('GPU'))}catch(e){me.lm=await V.HandLandmarker.createFromOptions(fs,opt('CPU'))}
     if(CD!==me){me.lm.close();return}
     me.state='on';S.cond=true;buildLanes();camSay('Raise an open hand');
-    toast('Conducting. Open hand plays, higher is a higher note, a fist is silence. Add your left hand to lead the band: raise it to swell, open it to start the beat, close it to stop.');
+    toast('Conducting. Raise a finger to play, higher is a higher note, a fist is silence. Each extra finger adds a note to the chord, and pinching thumb and index softens the tone. Add your left hand to lead the band: raise it to swell, open it to start the beat, close it to stop.');
   }catch(e){
     const why=e&&e.name==='NotAllowedError'?'Camera permission was refused. Allow it in the browser’s site settings, then try again.':e&&e.name==='NotFoundError'?'No camera was found on this device.':'Hand tracking could not start here'+(location.protocol==='file:'?' (open the page from the website, not as a file)':'')+'.';
     if(CD===me)conductStop();toast(why);console.warn(e);
@@ -727,12 +727,13 @@ async function conductToggle(){
 }
 function conductStop(){
   const me=CD;if(!me)return;CD=null;
-  for(const h of me.hands)up('h'+h.id);
+  for(const h of me.hands)upHand(h);
   if(me.stream)me.stream.getTracks().forEach(t=>t.stop());camV.srcObject=null;try{me.lm&&me.lm.close()}catch(e){}
   if(A)A.bus.gain.setTargetAtTime(1,A.ctx.currentTime,.3);
   pushes=[];camEl.hidden=true;buildLanes();syncUI();
 }
 const clamp01=v=>Math.max(0,Math.min(1,v));
+const FV=['','f1','f2','f3'];function upHand(h){FV.forEach(k=>up('h'+h.id+k))}
 function conductTick(now){
   pushes=[];
   const me=CD;if(!me||me.state!=='on')return;
@@ -741,17 +742,24 @@ function conductTick(now){
     try{r=me.lm.detectForVideo(camV,now)}catch(e){}
     if(r)readHands(me,r,now);
   }
-  for(let i=me.hands.length-1;i>=0;i--){if(now-me.hands[i].t>300){up('h'+me.hands[i].id);me.hands.splice(i,1)}}
+  for(let i=me.hands.length-1;i>=0;i--){if(now-me.hands[i].t>300){upHand(me.hands[i]);me.hands.splice(i,1)}}
   const hs=me.hands;
   // roles: with two hands the one on the visitor's left leads the band
   hs.forEach(h=>h.role='mel');if(hs.length>1){const L=hs[0].x<hs[1].x?hs[0]:hs[1];L.role='expr'}
   let expr=null;
   for(const h of hs){
-    if(h.role==='expr'){expr=h;up('h'+h.id);continue}
+    if(h.role==='expr'){expr=h;upHand(h);continue}
     const n=lanes.length,q=(1-h.sy)*n-.5;
     const cur=ptrs.get('h'+h.id),ln=cur&&Math.abs(q-cur.ln)<.7?cur.ln:Math.max(0,Math.min(n-1,Math.round(q)));
-    if(h.open){if(cur)move('h'+h.id,h.x,h.y,ln);else{down('h'+h.id,h.x,h.y,'live',null,ln)}}
-    else if(cur)up('h'+h.id);
+    if(h.open){
+      // each raised finger adds a chord tone, counted in steps of the scale: +2 steps, +4 steps, then the octave (folded down an octave at the top)
+      const per=SCALES[st.scale].length,offs=[0,2,4,per],nf=Math.max(1,h.n||1),tone=.12+.72*(1-h.pinch),t=A?A.ctx.currentTime:0;
+      for(let k=0;k<4;k++){const id='h'+h.id+FV[k];
+        if(k>=nf){up(id);continue}
+        let lk=ln+offs[k];while(lk>n-1)lk-=per;lk=Math.max(0,lk);const tp=k&&h.tips&&h.tips[k]?h.tips[k]:[h.x,h.y];
+        if(ptrs.has(id))move(id,tp[0],tp[1],lk);else down(id,tp[0],tp[1],'live',null,lk);
+        const pv=ptrs.get(id);if(pv&&pv.v&&pv.v.setY)pv.v.setY(tone,t)}}
+    else upHand(h);
   }
   if(A){const t=A.ctx.currentTime;
     if(expr){A.bus.gain.setTargetAtTime(.2+1.15*clamp01(1-expr.sy),t,.12);
@@ -766,7 +774,7 @@ function conductTick(now){
   else if(me.beatByHand&&TR.on&&now-me.seen>12000){play(false);me.beatByHand=false}
   // sweeps push the gas
   for(const h of hs){const sp=Math.hypot(h.vx,h.vy);if(sp>350&&pushes.length<2)pushes.push([h.x/W,1-h.y/H,h.vx/W*.55,-h.vy/H*.55])}
-  camSay(A&&A.ctx.state!=='running'?'Tap the screen once to let the sound start':!hs.length?'Raise an open hand':hs.length===1?(hs[0].open?'Playing. Higher hand, higher note':'Open your hand to play'):
+  camSay(A&&A.ctx.state!=='running'?'Tap the screen once to let the sound start':!hs.length?'Raise an open hand':hs.length===1?(hs[0].open?`Playing ${Math.max(1,hs[0].n||1)} note${(hs[0].n||1)>1?'s':''} · raise fingers for a chord, pinch to soften`:'Open your hand to play'):
     `Right hand plays · left hand leads the band${TR.on?' (beat on)':''}`);
 }
 function readHands(me,r,now){
@@ -775,9 +783,12 @@ function readHands(me,r,now){
     const P=i=>[(1-L[i].x)*asp,L[i].y],dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
     let cx=0,cy=0;for(const i of [0,5,9,13,17]){cx+=1-L[i].x;cy+=L[i].y}cx/=5;cy/=5;
     const palm=dist(P(0),P(9))||1e-3,open=[8,12,16,20].reduce((s,i)=>s+dist(P(i),P(0)),0)/4/palm;
+    // which fingers are raised (tip clearly farther from the wrist than the middle joint), and how far apart thumb and index are
+    const up4=[[8,6],[12,10],[16,14],[20,18]].map(([t,j])=>dist(P(t),P(0))>dist(P(j),P(0))*1.12),n=up4.filter(Boolean).length,pinch=clamp01((dist(P(4),P(8))/palm-.1)/.25);
+    const scr=p=>[clamp01(((1-p.x)-.12)/.76)*W,clamp01((p.y-.1)/.66)*H],tips=[null].concat([8,12,16,20].filter((t,i)=>up4[i]).map(t=>scr(L[t])));
     // the camera sees a smaller area than the screen, so the middle of the frame is stretched to fill it
     const sx=clamp01((cx-.12)/.76),sy=clamp01((cy-.1)/.66);
-    found.push({sx,sy,open,pts:L.map(p=>[clamp01(((1-p.x)-.12)/.76)*W,clamp01((p.y-.1)/.66)*H])});
+    found.push({sx,sy,open,n,pinch,tips,pts:L.map(p=>[clamp01(((1-p.x)-.12)/.76)*W,clamp01((p.y-.1)/.66)*H])});
   });
   const used=new Set();
   for(const f of found){
@@ -787,7 +798,10 @@ function readHands(me,r,now){
     const dt=Math.max(.008,(now-best.t)/1000)||.033,k=.55,nsx=best.sx+(f.sx-best.sx)*k,nsy=best.sy+(f.sy-best.sy)*k;
     best.vx=best.vx*.5+((nsx-best.sx)*W/dt)*.5;best.vy=best.vy*.5+((nsy-best.sy)*H/dt)*.5;
     best.sx=nsx;best.sy=nsy;best.x=nsx*W;best.y=nsy*H;best.pts=f.pts;best.t=now;
-    const was=best.open;if(best.open&&f.open<1.22)best.open=false;else if(!best.open&&f.open>1.5)best.open=true;
+    // finger count changes only after it holds for two frames, so a twitch does not add or drop a note
+    if(f.n===best.nc)best.ncN=(best.ncN||0)+1;else{best.nc=f.n;best.ncN=1}if(best.ncN>=2||best.n==null)best.n=f.n;
+    best.tips=f.tips.slice(0,1).concat(f.tips.slice(1).slice(0,Math.max(0,best.n-0)));best.pinch=best.pinch==null?f.pinch:best.pinch+(f.pinch-best.pinch)*.5;
+    const was=best.open;if(best.open&&f.n===0&&f.open<1.22)best.open=false;else if(!best.open&&(f.n>=1||f.open>1.5))best.open=true;
     if(was!==best.open)best.flip=now;
   }
   me.hands.sort((a,b)=>a.x-b.x);
