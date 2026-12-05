@@ -51,6 +51,8 @@ input[type=range]{width:140px;accent-color:#b9c4ff;height:30px}
 .cell.on{background:hsl(var(--h),80%,64%);border-color:transparent}
 .cell.now{box-shadow:0 0 0 2px rgba(255,255,255,.75) inset}
 .loops{display:grid;gap:6px;margin:0 0 10px}
+.mix{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px 14px;margin:0 0 12px}
+.mix label{display:flex;align-items:center;gap:8px;min-height:36px}.mix label span{flex:0 0 76px;font-size:15px}.mix input{flex:1;width:auto;min-width:0}.mix b{flex:0 0 42px;text-align:right;font:500 13px Inter,sans-serif;opacity:.75;font-variant-numeric:tabular-nums}
 .loop{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 6px 6px 12px;border:1px solid var(--line);border-radius:14px}
 .loop .nm{flex:1 1 140px;font-size:15px}
 .empty{font-size:14px;opacity:.6;margin:0 0 10px}
@@ -112,6 +114,7 @@ body.gallery .cam video{opacity:.3}
 <nav class="bar" id="bar" aria-label="Instrument controls">
   <button class="chip" data-panel="sound" aria-expanded="false"><span>Sound</span><b id="vName"></b></button>
   <button class="chip" data-panel="rhythm" aria-expanded="false" id="bRhythm">Rhythm</button>
+  <button class="chip" data-panel="mix" aria-expanded="false" aria-label="Mix levels">🎚<em>Mix</em></button>
   <button class="chip" data-panel="tones" aria-expanded="false" aria-label="Tones"><i class="dot" id="toneDot"></i><em>Tones</em></button>
   <button class="chip" id="b8d" aria-pressed="false">8D</button>
   <button class="chip" id="bConduct" aria-pressed="false" aria-label="Conduct with your hands (camera)">✋<em>Conduct</em></button>
@@ -145,6 +148,14 @@ body.gallery .cam video{opacity:.3}
   <div class="row"><button class="chip" id="bRec">● Record a loop</button><span id="barsRow" class="row" style="margin:0"></span></div>
   <div class="loops" id="loopList"></div>
   <p class="fine">A loop starts on the next bar and repeats with the beat while you play on top. Change instrument between loops to build a piece.</p>
+</section>
+
+<section class="panel" id="pn-mix" hidden aria-label="Mix">
+  <h3>Beat</h3><div class="mix" id="mixBeat"></div>
+  <h3>Sounds</h3><div class="mix" id="mixSnd"></div>
+  <h3>Everything</h3><div class="mix" id="mixAll"></div>
+  <div class="row"><button class="chip" id="bMixReset">Reset levels</button></div>
+  <p class="fine">Slide a level to zero to mute it. 100% is the normal level, and you can push up to 150%. Levels are kept for next time and go into your recording.</p>
 </section>
 
 <section class="panel" id="pn-tones" hidden aria-label="Tones">
@@ -200,6 +211,8 @@ const st={scale:'Pentatonic',voice:'Glass',echo:.3,bpm:78,tune:440,drone:'off',b
 try{Object.assign(st,JSON.parse(localStorage.getItem('living-music-3')||'{}'))}catch(e){}
 if(!SCALES[st.scale])st.scale='Pentatonic';if(!INSTR.includes(st.voice))st.voice='Glass';
 if(!Array.isArray(st.pat)||st.pat.length!==4)st.pat=KITS.Downtempo.slice();
+const MIXD={beat:1,kick:1,snare:1,hat:1,perc:1,inst:1,loops:1,stems:1,voice:1,tones:1,master:1};
+st.mix=Object.assign({},MIXD,st.mix&&typeof st.mix==='object'?st.mix:{});
 const save=()=>{try{localStorage.setItem('living-music-3',JSON.stringify(st))}catch(e){}};
 
 let W=0,H=0,dpr=1,lanes=[],glow=[],labelY=0;
@@ -239,10 +252,12 @@ function initAudio(){
   mix.connect(rSend);dlf.connect(rSend);rSend.connect(rv);rv.connect(rvDry);rvDry.connect(comp);rv.connect(orb2);orb2.connect(rvWet);rvWet.connect(comp);
   const drum=c.createGain(),dVerb=c.createGain();drum.gain.value=.8;dVerb.gain.value=.12;const kick=c.createGain();kick.gain.value=.72;kick.connect(comp);drum.connect(drDry);drDry.connect(comp);drum.connect(drWet);drWet.connect(orb);drum.connect(dVerb);dVerb.connect(rv);
   const nb=c.createBuffer(1,c.sampleRate,c.sampleRate),nd=nb.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
+  const G0=d=>{const g=c.createGain();g.connect(d);return g};
+  const dg=[G0(kick),G0(drum),G0(drum),G0(drum)],instG=G0(bus),loopG=G0(bus),stemG=G0(bus),micG=G0(bus),toneG=G0(comp),tv=G0(rv);tv.gain.value=.3;toneG.connect(tv);
   const recDest=c.createMediaStreamDestination?c.createMediaStreamDestination():null;if(recDest)master.connect(recDest);
-  A={ctx:c,bus,comp,master,an,dSend,dl,rSend,rv,dry8,wet8,orb,orb2,shade,rvDry,rvWet,drDry,drWet,drum,kick,noise:nb,dr:null,sample:null,sampleBase:261.63,recDest,
+  A={ctx:c,bus,comp,master,an,dSend,dl,rSend,rv,dry8,wet8,orb,orb2,shade,rvDry,rvWet,drDry,drWet,drum,kick,dg,instG,loopG,stemG,micG,toneG,noise:nb,dr:null,sample:null,sampleBase:261.63,recDest,
      freq:new Uint8Array(an.frequencyBinCount)};
-  set8D(true);c.resume();if(st.drone!=='off')droneSet();
+  applyMix(true);set8D(true);c.resume();if(st.drone!=='off')droneSet();
   resetSession();startAudioRec();if(wantFilm)startFilm();
 }
 const ENV={Glass:{a:.012,p:.3,s:.11,d:.35,r:.28,rt:1},Pad:{a:.4,p:.15,s:.15,d:1,r:.7,rt:0},Pluck:{a:.005,p:.34,s:0,d:.24,r:.2,rt:1},
@@ -298,11 +313,11 @@ const BUILD={
       s.buffer=A.sample;s.playbackRate.value=v.f/A.sampleBase;s.connect(gg);gg.connect(v.amp);s.start(t);v.srcs=[{s,g:gg}]};
     v.stopAll=end=>v.srcs.forEach(s=>{try{s.s.stop(end)}catch(e){}})}
 };
-function makeVoice(m,y,x,lv,P){
+function makeVoice(m,y,x,lv,P,dest){
   if(!A)return null;P=P||st.voice;if(P==='My sound'&&!A.sample)P='Glass';
   const c=A.ctx,t=c.currentTime,amp=c.createGain();amp.gain.value=0;
   const v={P,amp,lv:lv||1,E:ENV[P],stops:[],f:mtof(m)*(P==='Bass'?.5:1)};
-  if(c.createStereoPanner){v.pn=c.createStereoPanner();v.pn.pan.value=(x/W-.5)*1.2;amp.connect(v.pn);v.pn.connect(A.bus)}else amp.connect(A.bus);
+  if(c.createStereoPanner){v.pn=c.createStereoPanner();v.pn.pan.value=(x/W-.5)*1.2;dest=dest||A.instG;amp.connect(v.pn);v.pn.connect(dest)}else amp.connect(dest||A.instG);
   BUILD[P](v,c,v.f,y);attack(v,t);return v;
 }
 function attack(v,t){const E=v.E,a=v.amp.gain,k=v.lv;a.cancelScheduledValues(t);a.setValueAtTime(Math.max(a.value,.0001),t);a.linearRampToValueAtTime(E.p*k,t+E.a);
@@ -329,17 +344,17 @@ function droneSet(){
     out.gain.value=0;br.gain.value=.75;lfo.frequency.value=.08;lg.gain.value=.25;lfo.connect(lg);lg.connect(br.gain);vb.gain.value=.3;
     const mk=(type,l,chs)=>{const o=c.createOscillator(),gg=c.createGain();o.type=type;gg.gain.value=l;o.connect(gg);chs.forEach(k=>gg.connect(mg,0,k));o.start();return o};
     const L=mk('sine',.5,[0]),R=mk('sine',.5,[1]),sub=mk('sine',.35,[0,1]),fifth=mk('triangle',.05,[0,1]);
-    mg.connect(br);br.connect(out);out.connect(A.comp);out.connect(vb);vb.connect(A.rv);lfo.start();
+    mg.connect(br);br.connect(out);out.connect(A.toneG);lfo.start();
     A.dr={out,L,R,sub,fifth,nodes:[L,R,sub,fifth,lfo]};out.gain.setTargetAtTime(.14,t,1.5);
   }
   const d=A.dr,F=ch.f;d.L.frequency.setTargetAtTime(F,t,.3);d.R.frequency.setTargetAtTime(F+st.bin,t,.3);d.sub.frequency.setTargetAtTime(F/2,t,.3);d.fifth.frequency.setTargetAtTime(F*.75,t,.3);
 }
 function env(gn,t,p,d){gn.gain.setValueAtTime(.0001,t);gn.gain.exponentialRampToValueAtTime(p,t+.003);gn.gain.exponentialRampToValueAtTime(.0001,t+d)}
 function drum(i,t){
-  const c=A.ctx,o=A.drum;
+  const c=A.ctx,o=A.dg[i];
   const tone=(f0,f1,p,d,type)=>{const s=c.createOscillator(),gn=c.createGain();s.type=type||'sine';s.frequency.setValueAtTime(f0,t);s.frequency.exponentialRampToValueAtTime(f1,t+d*.3);env(gn,t,p,d);s.connect(gn);gn.connect(o);s.start(t);s.stop(t+d+.05)};
   const noise=(type,f,q,p,d)=>{const n=c.createBufferSource(),fl=c.createBiquadFilter(),gn=c.createGain();n.buffer=A.noise;fl.type=type;fl.frequency.value=f;fl.Q.value=q;env(gn,t,p,d);n.connect(fl);fl.connect(gn);gn.connect(o);n.start(t,Math.random()*.5);n.stop(t+d+.05)};
-  if(i===0){const k=A.kick,s=c.createOscillator(),gb=c.createGain(),sub=c.createOscillator(),gs=c.createGain(),cl=c.createBufferSource(),hp=c.createBiquadFilter(),gc=c.createGain();
+  if(i===0){const k=A.dg[0],s=c.createOscillator(),gb=c.createGain(),sub=c.createOscillator(),gs=c.createGain(),cl=c.createBufferSource(),hp=c.createBiquadFilter(),gc=c.createGain();
     s.frequency.setValueAtTime(115,t);s.frequency.exponentialRampToValueAtTime(48,t+.11);env(gb,t,1,.55);s.connect(gb);gb.connect(k);s.start(t);s.stop(t+.6);
     sub.frequency.setValueAtTime(52,t);sub.frequency.exponentialRampToValueAtTime(40,t+.6);gs.gain.setValueAtTime(.0001,t);gs.gain.exponentialRampToValueAtTime(.85,t+.02);gs.gain.exponentialRampToValueAtTime(.0001,t+.95);sub.connect(gs);gs.connect(k);sub.start(t);sub.stop(t+1);
     cl.buffer=A.noise;hp.type='highpass';hp.frequency.value=2500;env(gc,t,.22,.012);cl.connect(hp);hp.connect(gc);gc.connect(k);cl.start(t,Math.random()*.5);cl.stop(t+.03)}
@@ -433,7 +448,7 @@ function noteHit(m,x,y,h,kind,big,ln){
 function down(id,x,y,kind,P,lnF){
   if(ptrs.has(id))up(id);
   const cl=lnF!=null,ln=cl?lnF:laneAt(x),m=lanes[ln],h=hueOf(m);P=kind==='mic'?'Voice':P||st.voice;
-  const p={x,y,ln,cl,m,h,kind,P,v:kind==='mic'?null:makeVoice(m,y/H,x,kind==='ghost'?.55:kind==='loop'?.9:1,P),e:1,trail:[]};
+  const p={x,y,ln,cl,m,h,kind,P,v:kind==='mic'?null:makeVoice(m,y/H,x,kind==='ghost'?.55:kind==='loop'?.9:1,P,kind==='loop'?A.loopG:A.instG),e:1,trail:[]};
   ptrs.set(id,p);noteHit(m,x,y,h,kind,1,ln);if(kind!=='ghost')S.instr.add(P);
   if(kind==='live'||kind==='mic'){lastInput=performance.now();endGhosts();showNow()}
   if(kind==='live')recEv('d',id,p);
@@ -650,7 +665,7 @@ async function micToggle(){
   catch(e){toast(e&&e.name==='NotAllowedError'?'Microphone permission was refused. Allow it in the browser’s site settings, then try again.':'No microphone could be opened here.');return}
   const c=A.ctx,src=c.createMediaStreamSource(stream),hp=c.createBiquadFilter(),cmp=c.createDynamicsCompressor(),gn=c.createGain(),an=c.createAnalyser();
   hp.type='highpass';hp.frequency.value=85;cmp.threshold.value=-28;cmp.ratio.value=3;cmp.attack.value=.005;gn.gain.value=st.micLv;an.fftSize=2048;
-  src.connect(hp);hp.connect(an);hp.connect(cmp);cmp.connect(gn);gn.connect(A.bus);
+  src.connect(hp);hp.connect(an);hp.connect(cmp);cmp.connect(gn);gn.connect(A.micG);
   MIC={stream,src,gn,an,buf:new Float32Array(an.fftSize),voiced:0,quiet:0,q:-1};
   S.instr.add('Voice');syncUI();
   toast('Your voice is live. Hold a sung note and it paints the nebula. Wear headphones so the speakers do not feed back.');
@@ -902,6 +917,19 @@ function syncUI(){
   showNow();
 }
 setInterval(()=>{if(rec)syncUI()},250);
+/* mixer: one fader per drum and per sound source, kept in st.mix */
+const MIXUI=[['mixBeat',[['beat','All drums'],['kick','Kick'],['snare','Snare'],['hat','Hat'],['perc','Perc']]],
+  ['mixSnd',[['inst','Instrument'],['loops','Loops'],['stems','Stems'],['voice','Voice'],['tones','Tones']]],['mixAll',[['master','Master']]]];
+function applyMix(now){if(!A)return;const t=A.ctx.currentTime,m=st.mix,G=(p,v)=>now?(p.gain.value=v):p.gain.setTargetAtTime(v,t,.03);
+  G(A.kick,.72*m.beat);G(A.drum,.8*m.beat);['kick','snare','hat','perc'].forEach((k,i)=>G(A.dg[i],m[k]));
+  G(A.instG,m.inst);G(A.loopG,m.loops);G(A.stemG,m.stems);G(A.micG,m.voice);G(A.toneG,m.tones);G(A.master,.85*m.master)}
+const pct=v=>Math.round(v*100)+'%';
+MIXUI.forEach(([id,list])=>list.forEach(([k,n])=>{const l=document.createElement('label'),sp=document.createElement('span'),r=document.createElement('input'),b=document.createElement('b');
+  sp.textContent=n;r.type='range';r.min=0;r.max=1.5;r.step=.01;r.dataset.mix=k;r.setAttribute('aria-label',n+' level');b.dataset.mixn=k;
+  r.oninput=()=>{st.mix[k]=+r.value;b.textContent=pct(+r.value);applyMix(false);save()};l.append(sp,r,b);$('#'+id).appendChild(l)}));
+function syncMix(){document.querySelectorAll('[data-mix]').forEach(r=>{r.value=st.mix[r.dataset.mix]});document.querySelectorAll('[data-mixn]').forEach(b=>{b.textContent=pct(st.mix[b.dataset.mixn])})}
+syncMix();
+$('#bMixReset').onclick=()=>{st.mix=Object.assign({},MIXD);syncMix();applyMix(false);save()};
 let openP=null;
 function openPanel(k){
   openP=k===null?null:(openP===k?null:k);
@@ -934,7 +962,7 @@ const PRESET_STEMS=[['choir-ooh','Choir ooh'],['om-chant','Om chant'],['gospel-a
 PRESET_STEMS.forEach(([f,n])=>{const b=document.createElement('button');b.className='chip';b.textContent='＋ '+n;b.dataset.stem=f;
   b.onclick=async()=>{initAudio();if(!A)return;if(stems.some(x=>x.preset===f)){toast(n+' is already in your stems.');return}
     b.disabled=true;const was=b.textContent;b.textContent='Loading…';
-    try{const r=await fetch('stems/'+f+'.mp3');if(!r.ok)throw 0;const buf=await A.ctx.decodeAudioData(await r.arrayBuffer()),gn=A.ctx.createGain();gn.gain.value=.9;gn.connect(A.bus);
+    try{const r=await fetch('stems/'+f+'.mp3');if(!r.ok)throw 0;const buf=await A.ctx.decodeAudioData(await r.arrayBuffer()),gn=A.ctx.createGain();gn.gain.value=.9;gn.connect(A.stemG);
       const x={id:sid++,name:n,preset:f,bpm:78,buf,g:gn,src:null,on:false};stems.push(x);startStem(x);S.instr.add('Vocal stems');renderStems();
       toast(TR.on?n+' starts on the next bar.':n+' is looping. Start the beat to lock it to the bar.')}
     catch(err){toast(n+' could not be loaded. Check your connection.')}
@@ -942,7 +970,7 @@ PRESET_STEMS.forEach(([f,n])=>{const b=document.createElement('button');b.classN
   ;$('#presetStems').appendChild(b)});
 $('#stemFile').onchange=async e=>{
   const fs=[...(e.target.files||[])];e.target.value='';if(!fs.length)return;initAudio();if(!A)return;
-  for(const f of fs){try{const buf=await A.ctx.decodeAudioData(await f.arrayBuffer()),gn=A.ctx.createGain();gn.gain.value=.9;gn.connect(A.bus);
+  for(const f of fs){try{const buf=await A.ctx.decodeAudioData(await f.arrayBuffer()),gn=A.ctx.createGain();gn.gain.value=.9;gn.connect(A.stemG);
       const x={id:sid++,name:f.name.replace(/\.[^.]+$/,''),buf,g:gn,src:null,on:false};stems.push(x);startStem(x);S.instr.add('Vocal stems')}
     catch(err){toast(f.name+' could not be read as audio. Try WAV, MP3 or M4A.')}}
   renderStems();if(stems.length)toast(TR.on?'Stems start on the next bar.':'Stems are looping. Start the beat to lock them to the bar.');
