@@ -930,7 +930,7 @@ function renderStems(){const el=$('#stemList');el.textContent='';
     const pl=document.createElement('button');pl.className='chip';pl.textContent=x.on?'Stop':'Play';pl.onclick=()=>{if(x.on){stopStem(x);x.on=false}else startStem(x);renderStems()};
     const del=document.createElement('button');del.className='chip';del.textContent='Remove';del.onclick=()=>{stopStem(x);x.g.disconnect();stems.splice(stems.indexOf(x),1);renderStems()};
     row.append(nm,vol,pl,del);el.appendChild(row)})}
-const PRESET_STEMS=[['om-chant','Om chant'],['gospel-aah','Gospel aah'],['soul-adlibs','Soul ad-libs'],['breath-textures','Breaths'],['tribal-chant','Tribal chant']];
+const PRESET_STEMS=[['choir-ooh','Choir ooh'],['om-chant','Om chant'],['gospel-aah','Gospel aah'],['soul-adlibs','Soul ad-libs'],['breath-textures','Breaths'],['tribal-chant','Tribal chant']];
 PRESET_STEMS.forEach(([f,n])=>{const b=document.createElement('button');b.className='chip';b.textContent='＋ '+n;b.dataset.stem=f;
   b.onclick=async()=>{initAudio();if(!A)return;if(stems.some(x=>x.preset===f)){toast(n+' is already in your stems.');return}
     b.disabled=true;const was=b.textContent;b.textContent='Loading…';
