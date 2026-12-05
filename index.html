@@ -129,6 +129,9 @@ body.gallery .cam video{opacity:.3}
   <p class="fine" style="margin:-8px 0 14px">A sung note, a hum, a singing bowl: the recording becomes playable across the scale.</p>
   <h3>Your voice</h3>
   <div class="row"><button class="chip" id="bMic2" aria-pressed="false">🎙 Sing into the nebula</button><label class="chip" style="cursor:default"><span>Level</span><input type="range" id="micLv" min="0" max="1.6" step="0.01" aria-label="Voice level"></label></div>
+  <div class="row" id="vfxRow" role="group" aria-label="Voice effect"></div>
+  <div class="row"><label class="chip" style="cursor:default"><span>Reverb</span><input type="range" id="vRev" min="0" max="1" step="0.01" aria-label="Voice reverb"></label><label class="chip" style="cursor:default"><span>Echo</span><input type="range" id="vEcho" min="0" max="0.8" step="0.01" aria-label="Voice echo"></label></div>
+  <p class="fine" style="margin:-8px 0 14px">Effects for your voice only: Tuned snaps you to the notes of the scale, Harmony adds a fifth above and an octave below, Deep drops you an octave, Robot and Radio change the character. Reverb and Echo here are on your voice alone, on top of the main ones.</p>
   <p class="fine" style="margin:-8px 0 14px">Sing or hum a held note: your voice goes through the echo, the reverb and 8D, is kept in the recording, and paints the nebula in the colour of the note you sing. Wear headphones, or turn the level to zero to paint without hearing yourself.</p>
   <h3>Vocal stems</h3>
   <div class="row" id="presetStems" role="group" aria-label="Preloaded vocal stems"></div>
@@ -207,9 +210,9 @@ const BIN=[{n:'Off',v:0},{n:'Theta 6 Hz',v:6},{n:'Schumann 7.83 Hz',v:7.83},{n:'
 const ROWS=['Kick','Snare','Hat','Perc'],RH=[350,20,190,50];
 const E16='................';
 const KITS={Heartbeat:['x..x....x..x....',E16,E16,'......x.......x.'],Downtempo:['x.....x...x.....','....x.......x...','..x...x...x...x.','.......x......x.'],Pulse:['x...x...x...x...','....x.......x...','..x...x...x...x.','x..x..x...x..x..'],Ritual:['x..x..x.x..x..x.',E16,'x.x.x.x.x.x.x.x.','..x...x...x...x.'],Empty:[E16,E16,E16,E16]};
-const st={scale:'Pentatonic',voice:'Glass',echo:.3,bpm:78,tune:440,drone:'off',bin:0,d8:false,bars:2,micLv:.9,pat:KITS.Downtempo.slice()};
+const st={scale:'Pentatonic',voice:'Glass',echo:.3,bpm:78,tune:440,drone:'off',bin:0,d8:false,bars:2,micLv:.9,vfx:'Clean',vRev:.25,vEcho:0,pat:KITS.Downtempo.slice()};
 try{Object.assign(st,JSON.parse(localStorage.getItem('living-music-3')||'{}'))}catch(e){}
-if(!SCALES[st.scale])st.scale='Pentatonic';if(!INSTR.includes(st.voice))st.voice='Glass';
+if(!SCALES[st.scale])st.scale='Pentatonic';if(!INSTR.includes(st.voice))st.voice='Glass';if(!['Clean','Tuned','Harmony','Deep','Robot','Radio'].includes(st.vfx))st.vfx='Clean';
 if(!Array.isArray(st.pat)||st.pat.length!==4)st.pat=KITS.Downtempo.slice();
 const MIXD={beat:1,kick:1,snare:1,hat:1,perc:1,inst:1,loops:1,stems:1,voice:1,tones:1,master:1};
 st.mix=Object.assign({},MIXD,st.mix&&typeof st.mix==='object'?st.mix:{});
@@ -231,6 +234,32 @@ function resetSession(){S.t0=performance.now();S.notes=0;S.pc.fill(0);S.usedBeat
 /* ================= AUDIO ================= */
 let A=null;
 function impulse(c,sec){const len=c.sampleRate*sec|0,b=c.createBuffer(2,len,c.sampleRate);for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len)**2.4}return b}
+/* pitch shifter for the voice: two read heads sweep a short delay line, cross-faded so the joins are smooth */
+const PS_SRC=`class PS extends AudioWorkletProcessor{static get parameterDescriptors(){return[{name:'ratio',defaultValue:1,minValue:.25,maxValue:4,automationRate:'k-rate'}]}
+constructor(){super();this.N=16384;this.b=new Float32Array(this.N);this.w=0;this.p=0;this.W=Math.round(sampleRate*.055)}
+rd(d){let x=this.w-d-1;while(x<0)x+=this.N;const i=x|0,f=x-i;return this.b[i]*(1-f)+this.b[(i+1)%this.N]*f}
+process(I,O,P){const o=O[0],inp=I[0]&&I[0][0],r=P.ratio[0],W=this.W;if(!o||!o[0])return true;const z=o[0];
+for(let n=0;n<z.length;n++){this.b[this.w]=inp?inp[n]:0;this.p+=1-r;if(this.p<0)this.p+=W;else if(this.p>=W)this.p-=W;
+const d1=this.p,d2=(this.p+W/2)%W;z[n]=this.rd(d1)*Math.sin(Math.PI*d1/W)+this.rd(d2)*Math.sin(Math.PI*d2/W);this.w=(this.w+1)%this.N}
+for(let k=1;k<o.length;k++)o[k].set(z);return true}}registerProcessor('ps',PS);`;
+const VFX=['Clean','Tuned','Harmony','Deep','Robot','Radio'];
+function buildVFX(){
+  if(!A)return;const c=A.ctx,old=A.vfx;if(old){old.nodes.forEach(n=>{try{n.disconnect()}catch(e){}try{n.stop&&n.stop()}catch(e){}})}
+  try{A.vIn.disconnect()}catch(e){}
+  const nodes=[],P=st.vfx,G=(v,d)=>{const g=c.createGain();g.gain.value=v;g.connect(d);nodes.push(g);return g};
+  const ps=(r,d)=>{const n=new AudioWorkletNode(c,'ps',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});n.parameters.get('ratio').value=r;n.connect(d);nodes.push(n);return n};
+  const vf={nodes,P,tune:null};
+  if(['Tuned','Harmony','Deep'].includes(P)&&!A.psOK){A.vIn.connect(A.vOut);A.vfx=vf;return}
+  if(P==='Tuned'){vf.tune=ps(1,A.vOut);A.vIn.connect(vf.tune)}
+  else if(P==='Harmony'){A.vIn.connect(A.vOut);A.vIn.connect(ps(1.4983,G(.42,A.vOut)));A.vIn.connect(ps(.5,G(.38,A.vOut)))}
+  else if(P==='Deep'){const lo=lp(c,2400,.5);nodes.push(lo);lo.connect(G(1.25,A.vOut));A.vIn.connect(ps(.5,lo));A.vIn.connect(G(.12,A.vOut))}
+  else if(P==='Robot'){const rm=c.createGain(),o=c.createOscillator();rm.gain.value=0;o.frequency.value=92;o.connect(rm.gain);o.start();rm.connect(G(1.8,A.vOut));A.vIn.connect(rm);nodes.push(rm,o)}
+  else if(P==='Radio'){const hp=c.createBiquadFilter(),ws=c.createWaveShaper(),pk=c.createBiquadFilter(),l2=lp(c,3400,.9),cv=new Float32Array(1024);
+    hp.type='highpass';hp.frequency.value=480;for(let i=0;i<1024;i++){const x=i/511.5-1;cv[i]=Math.tanh(x*4)}ws.curve=cv;pk.type='peaking';pk.frequency.value=1600;pk.gain.value=7;pk.Q.value=1;
+    A.vIn.connect(hp);hp.connect(ws);ws.connect(pk);pk.connect(l2);l2.connect(G(.55,A.vOut));nodes.push(hp,ws,pk,l2)}
+  else A.vIn.connect(A.vOut);
+  A.vfx=vf;
+}
 function initAudio(){
   if(A){if(A.ctx.state!=='running')A.ctx.resume();return}
   const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
@@ -254,10 +283,16 @@ function initAudio(){
   const nb=c.createBuffer(1,c.sampleRate,c.sampleRate),nd=nb.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
   const G0=d=>{const g=c.createGain();g.connect(d);return g};
   const dg=[G0(kick),G0(drum),G0(drum),G0(drum)],instG=G0(bus),loopG=G0(bus),stemG=G0(bus),micG=G0(bus),toneG=G0(comp),tv=G0(rv);tv.gain.value=.3;toneG.connect(tv);
+  // live voice effects: vIn -> character preset -> vOut -> dry + its own reverb + its own echo -> micG
+  const vIn=c.createGain(),vOut=c.createGain(),vRv=c.createConvolver(),vRvS=G0(vRv),vDl=c.createDelay(2),vFb=c.createGain(),vLp=lp(c,3200,.5),vEcS=G0(vDl);
+  vRv.buffer=impulse(c,4.2);vRv.connect(micG);vOut.connect(micG);vOut.connect(vRvS);vOut.connect(vEcS);vDl.delayTime.value=60/st.bpm*.75;vFb.gain.value=.45;vDl.connect(vLp);vLp.connect(vFb);vFb.connect(vDl);vLp.connect(micG);
+  vRvS.gain.value=st.vRev*.9;vEcS.gain.value=st.vEcho;
   const recDest=c.createMediaStreamDestination?c.createMediaStreamDestination():null;if(recDest)master.connect(recDest);
-  A={ctx:c,bus,comp,master,an,dSend,dl,rSend,rv,dry8,wet8,orb,orb2,shade,rvDry,rvWet,drDry,drWet,drum,kick,dg,instG,loopG,stemG,micG,toneG,noise:nb,dr:null,sample:null,sampleBase:261.63,recDest,
+  A={ctx:c,bus,comp,master,an,dSend,dl,rSend,rv,dry8,wet8,orb,orb2,shade,rvDry,rvWet,drDry,drWet,drum,kick,dg,instG,loopG,stemG,micG,toneG,vIn,vOut,vRvS,vEcS,vDl,vfx:null,psOK:false,noise:nb,dr:null,sample:null,sampleBase:261.63,recDest,
      freq:new Uint8Array(an.frequencyBinCount)};
-  applyMix(true);set8D(true);c.resume();if(st.drone!=='off')droneSet();
+  applyMix(true);set8D(true);c.resume();
+  if(c.audioWorklet&&window.Blob){c.audioWorklet.addModule(URL.createObjectURL(new Blob([PS_SRC],{type:'application/javascript'}))).then(()=>{A.psOK=A.psDone=true;buildVFX()}).catch(()=>{A.psDone=true;buildVFX()})}
+  buildVFX();if(st.drone!=='off')droneSet();
   resetSession();startAudioRec();if(wantFilm)startFilm();
 }
 const ENV={Glass:{a:.012,p:.3,s:.11,d:.35,r:.28,rt:1},Pad:{a:.4,p:.15,s:.15,d:1,r:.7,rt:0},Pluck:{a:.005,p:.34,s:0,d:.24,r:.2,rt:1},
@@ -395,7 +430,7 @@ function play(on){
   if(!on&&TR.on){TR.on=false;rec=null;for(const id of [...ptrs.keys()])if(String(id)[0]==='L')up(id);curStep=-1;paintGrid()}
   syncUI();
 }
-function setBpm(b){if(TR.on&&A){const t=A.ctx.currentTime;TR.aB=beatAt(t);TR.aT=t}TR.bpm=st.bpm=b;stems.forEach(x=>{if(x.bpm&&x.src&&A)x.src.playbackRate.setTargetAtTime(b/x.bpm,A.ctx.currentTime,.05)});if(A)A.dl.delayTime.setTargetAtTime(60/b*.75,A.ctx.currentTime,.1)}
+function setBpm(b){if(TR.on&&A){const t=A.ctx.currentTime;TR.aB=beatAt(t);TR.aT=t}TR.bpm=st.bpm=b;stems.forEach(x=>{if(x.bpm&&x.src&&A)x.src.playbackRate.setTargetAtTime(b/x.bpm,A.ctx.currentTime,.05)});if(A){A.dl.delayTime.setTargetAtTime(60/b*.75,A.ctx.currentTime,.1);A.vDl.delayTime.setTargetAtTime(60/b*.75,A.ctx.currentTime,.1)}}
 setInterval(()=>{
   if(!A||!TR.on)return;const c=A.ctx,ahead=c.currentTime+.12;
   while(timeAt(TR.next)<ahead){const tt=Math.max(timeAt(TR.next),c.currentTime),s=Math.round(TR.next*4)%16,hits=st.pat.map(r=>r[s]==='x');
@@ -665,7 +700,7 @@ async function micToggle(){
   catch(e){toast(e&&e.name==='NotAllowedError'?'Microphone permission was refused. Allow it in the browser’s site settings, then try again.':'No microphone could be opened here.');return}
   const c=A.ctx,src=c.createMediaStreamSource(stream),hp=c.createBiquadFilter(),cmp=c.createDynamicsCompressor(),gn=c.createGain(),an=c.createAnalyser();
   hp.type='highpass';hp.frequency.value=85;cmp.threshold.value=-28;cmp.ratio.value=3;cmp.attack.value=.005;gn.gain.value=st.micLv;an.fftSize=2048;
-  src.connect(hp);hp.connect(an);hp.connect(cmp);cmp.connect(gn);gn.connect(A.micG);
+  src.connect(hp);hp.connect(an);hp.connect(cmp);cmp.connect(gn);gn.connect(A.vIn);
   MIC={stream,src,gn,an,buf:new Float32Array(an.fftSize),voiced:0,quiet:0,q:-1};
   S.instr.add('Voice');syncUI();
   toast('Your voice is live. Hold a sung note and it paints the nebula. Wear headphones so the speakers do not feed back.');
@@ -685,6 +720,7 @@ function micTick(){
   let e=0;for(let i=0;i<b.length;i+=2)e+=b[i]*b[i];const rms=Math.sqrt(e/(b.length/2));
   const f=rms>.015?pitchOf(b,A.ctx.sampleRate):0;
   if(f){MIC.voiced++;MIC.quiet=0}else{MIC.quiet++;MIC.voiced=0}
+  if(f&&A.vfx&&A.vfx.tune){const m=69+12*Math.log2(f/st.tune),tgt=lanes[laneForMidi(m)];let d=tgt-m;d-=12*Math.round(d/12);A.vfx.tune.parameters.get('ratio').setTargetAtTime(2**(d/12),A.ctx.currentTime,.015)}
   const on=ptrs.has('mic');
   if(on&&MIC.quiet>9){up('mic');MIC.q=-1;return}
   if(!f||MIC.voiced<3)return;
@@ -876,6 +912,8 @@ function chips(el,items,cur,on){el.textContent='';items.forEach(it=>{const b=doc
   if(it.c){const d=document.createElement('i');d.className='dot';d.style.setProperty('--c',it.c);b.appendChild(d)}b.appendChild(document.createTextNode(it.n));b.onclick=()=>on(it.k);el.appendChild(b)})}
 function renderSound(){
   chips($('#instRow'),INSTR.concat(A&&A.sample?['My sound']:[]).map(k=>({k,n:k})),st.voice,k=>{st.voice=k;if(k!=='My sound')save();renderSound();syncUI()});
+  chips($('#vfxRow'),VFX.map(k=>({k,n:k})),st.vfx,k=>{initAudio();st.vfx=k;buildVFX();save();renderSound();if(A&&A.psDone&&!A.psOK&&['Tuned','Harmony','Deep'].includes(k))toast('This browser cannot run that effect, so your voice stays clean.')});
+  $('#vRev').value=st.vRev;$('#vEcho').value=st.vEcho;
   chips($('#scaleRow'),Object.keys(SCALES).map(k=>({k,n:k})),st.scale,k=>{st.scale=k;buildLanes();save();renderSound();syncUI()});
 }
 function renderTones(){
@@ -943,6 +981,8 @@ $('#echo').oninput=e=>{st.echo=+e.target.value;if(st.d8&&+e.target.value)toast('
 $('#bRec').onclick=recordLoop;
 $('#bConduct').onclick=$('#bConduct2').onclick=()=>{hideIntro();openPanel(null);conductToggle()};
 $('#bMic').onclick=$('#bMic2').onclick=()=>{hideIntro();micToggle()};
+$('#vRev').oninput=e=>{st.vRev=+e.target.value;if(A)A.vRvS.gain.setTargetAtTime(st.vRev*.9,A.ctx.currentTime,.05);save()};
+$('#vEcho').oninput=e=>{st.vEcho=+e.target.value;if(A)A.vEcS.gain.setTargetAtTime(st.vEcho,A.ctx.currentTime,.05);save()};
 $('#micLv').oninput=e=>{st.micLv=+e.target.value;if(MIC&&A)MIC.gn.gain.setTargetAtTime(st.micLv,A.ctx.currentTime,.05);save()};
 $('#b8d').onclick=()=>{initAudio();st.d8=!st.d8;if(st.d8)S.usedD8=true;set8D(false);
   if(st.d8)toast('8D is on. Use headphones: the sound circles your head once every two bars.');save();syncUI()};
