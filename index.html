@@ -189,7 +189,7 @@ body.gallery .cam video{opacity:.3}
   <div class="row"><button class="chip" id="bConduct2" aria-pressed="false">✋ Conduct with your hands</button></div>
   <div class="row" id="condRow" role="group" aria-label="What your hands do"></div>
   <p class="fine">Conducting uses the camera to follow your hands. It runs on this device; no picture is recorded or sent anywhere. Raise a finger to play and its height picks the note; a fist is silence. Raise more fingers to build a chord: each finger adds a harmony note from the scale, and the fourth adds the octave, and pinch thumb and index together to soften the tone. Bring in your left hand to lead the band: raise it to swell, open it to start the beat, close it to stop.</p>
-  <p class="fine">Hands paint visuals only: the music carries on untouched while your hands pour and push the gas. An open hand paints, its height picks the colour, raised fingers add streams, a pinch draws a fine bright thread, a fist stops, a fast sweep pushes the gas, and two open hands held high fly you forward through the nebula.</p>
+  <p class="fine">Hands paint visuals only: the music carries on untouched while your hands pour and push the gas. Every fingertip and your palm pour their own stream of gas, and the faster you move the wider and brighter it gets. The gas has momentum: sweep and it keeps rolling, circle and it spins into eddies. Flick fast to burst, close your fist to shove the gas without paint, bring both open hands together for a shockwave, and hold both hands high to fly forward.</p>
   <p class="fine">Gallery mode hides the controls, plays by itself when nobody is touching, and lets the gas slowly fade so the nebula keeps changing for each visitor.</p>
 </section>
 
@@ -635,6 +635,8 @@ function attract(now,t){
 
 /* ================= NEBULA: WebGL gas simulation + volumetric render ================= */
 const gl=neb.getContext('webgl',{antialias:false,alpha:false,premultipliedAlpha:false,preserveDrawingBuffer:false});
+// how many paint splats and push points the shaders take per frame: more on devices that allow more uniforms
+const MFU=gl?gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS):16,SN=MFU>=128?24:8,NI=MFU>=96?12:4;
 const NOISE=`
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
@@ -643,7 +645,7 @@ float fbm3(vec2 p){float v=0.,a=.5;mat2 m=mat2(1.6,1.2,-1.2,1.6);for(int i=0;i<3
 const PREC='#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n';
 const VS='attribute vec2 a;varying vec2 vUv;void main(){vUv=a*.5+.5;gl_Position=vec4(a,0.,1.);}';
 /* advect: the gas you paint drifts along a curl-noise flow and a slow swirl around the core */
-const FS_ADV=PREC+`varying vec2 vUv;uniform sampler2D D;uniform float T,dt,diss,asp,turb,FV;uniform vec2 C;uniform vec4 S[8];uniform vec3 SC[8];uniform int N;uniform vec4 PU[2];uniform int NP;`+NOISE+`
+const FS_ADV=PREC+`varying vec2 vUv;uniform sampler2D D;uniform float T,dt,diss,asp,turb,FV;uniform vec2 C;uniform vec4 S[${SN}];uniform vec3 SC[${SN}];uniform int N;uniform vec4 PU[2];uniform int NP;uniform sampler2D VT;uniform float E;`+NOISE+`
 float psi(vec2 p){return fbm3(p*1.7+vec2(T*.021,-T*.017));}
 void main(){
   vec2 p=(vUv-C)*vec2(asp,1.);float e=.03;
@@ -651,9 +653,24 @@ void main(){
   vec2 sw=vec2(-p.y,p.x)/(.3+dot(p,p)*2.5);
   vec2 vel=(cu*.06*turb+sw*.03)/vec2(asp,1.)+(vUv-C)*FV*.11;
   for(int i=0;i<2;i++){if(i>=NP)break;vec2 d=(vUv-PU[i].xy)*vec2(asp,1.);vel+=PU[i].zw*exp(-dot(d,d)/.018);}
+  vec4 vv=texture2D(VT,vUv);vel+=E>.5?vv.xy:(vv.xy-.5)*4.;
   vec4 c=texture2D(D,vUv-vel*dt)*diss;
-  for(int i=0;i<8;i++){if(i>=N)break;vec2 d=(vUv-S[i].xy)*vec2(asp,1.);c.rgb+=SC[i]*S[i].w*exp(-dot(d,d)/S[i].z);}
+  for(int i=0;i<${SN};i++){if(i>=N)break;vec2 d=(vUv-S[i].xy)*vec2(asp,1.);c.rgb+=SC[i]*S[i].w*exp(-dot(d,d)/S[i].z);}
   gl_FragColor=vec4(min(c.rgb,vec3(6.)),1.);
+}`;
+/* momentum: a velocity field the hands stir. It carries itself along, spreads a little, and slowly calms,
+   so a sweep keeps the gas rolling for a second or two after the hand has passed. Each push drags the gas toward the hand's own velocity,
+   and can spin it (a vortex) or blast it outward. Stored as plain floats, or packed into 0..1 on devices without float buffers. */
+const FS_VEL=PREC+`varying vec2 vUv;uniform sampler2D V;uniform float dt,asp,vd,E;uniform vec2 px;uniform vec4 I[${NI}];uniform vec4 IK[${NI}];uniform int NIn;
+vec2 dec(vec4 c){return E>.5?c.xy:(c.xy-.5)*4.;}
+void main(){
+  vec2 v=dec(texture2D(V,vUv)),b=dec(texture2D(V,vUv-v*dt));
+  vec2 n=(dec(texture2D(V,vUv+vec2(px.x,0.)))+dec(texture2D(V,vUv-vec2(px.x,0.)))+dec(texture2D(V,vUv+vec2(0.,px.y)))+dec(texture2D(V,vUv-vec2(0.,px.y))))*.25;
+  v=mix(b,n,.2)*vd;
+  for(int i=0;i<${NI};i++){if(i>=NIn)break;vec2 d=(vUv-I[i].xy)*vec2(asp,1.);float g=exp(-dot(d,d)/IK[i].x);vec2 dn=d/(length(d)+.002);
+    v=mix(v,I[i].zw,clamp(g*IK[i].w,0.,1.));v+=(vec2(-dn.y,dn.x)*IK[i].y+dn*IK[i].z)/vec2(asp,1.)*g;}
+  float m=length(v);if(m>1.9)v*=1.9/m;
+  gl_FragColor=E>.5?vec4(v,0.,1.):vec4(v/4.+.5,0.,1.);
 }`;
 /* render: three parallax layers of emission gas, dark dust lanes, a lit core, your painted gas, two star fields */
 /* render: three depth slices of emission gas that fly toward you as the music plays (Z is distance travelled),
@@ -705,10 +722,10 @@ function glInit(){
   if(!gl)return null;
   const sh=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(s));return null}return s};
   const mk=fs=>{const v=sh(gl.VERTEX_SHADER,VS),f=sh(gl.FRAGMENT_SHADER,fs);if(!v||!f)return null;const p=gl.createProgram();gl.attachShader(p,v);gl.attachShader(p,f);gl.bindAttribLocation(p,0,'a');gl.linkProgram(p);return gl.getProgramParameter(p,gl.LINK_STATUS)?p:null};
-  const adv=mk(FS_ADV),drw=mk(FS_DRAW);if(!adv||!drw)return null;
+  const adv=mk(FS_ADV),drw=mk(FS_DRAW),vel=mk(FS_VEL);if(!adv||!drw||!vel)return null;
   const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
   const U=(p,names)=>Object.fromEntries(names.map(k=>[k,gl.getUniformLocation(p,k)]));
-  const ua=U(adv,['D','T','dt','diss','asp','turb','FV','C','S','SC','N','PU','NP']),ud=U(drw,['D','T','Lo','Mi','Hi','B','asp','gain','C','C1','C2','C3','Z','V']);
+  const ua=U(adv,['D','T','dt','diss','asp','turb','FV','C','S','SC','N','PU','NP','VT','E']),uv=U(vel,['V','dt','asp','vd','E','px','I','IK','NIn']),ud=U(drw,['D','T','Lo','Mi','Hi','B','asp','gain','C','C1','C2','C3','Z','V']);
   // choose the most precise colour buffer this device can render into, with linear filtering
   const hf=gl.getExtension('OES_texture_half_float'),hfl=gl.getExtension('OES_texture_half_float_linear');gl.getExtension('EXT_color_buffer_half_float');
   const ff=gl.getExtension('OES_texture_float'),ffl=gl.getExtension('OES_texture_float_linear');gl.getExtension('WEBGL_color_buffer_float');
@@ -716,7 +733,7 @@ function glInit(){
   let type=gl.UNSIGNED_BYTE;
   for(const ty of cands){const t=tex(4,4,ty),f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
     const ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.deleteFramebuffer(f);gl.deleteTexture(t);if(ok){type=ty;break}}
-  return{adv,drw,ua,ud,type,precise:type!==gl.UNSIGNED_BYTE,A:null,B:null,sw:0,sh:0,maxRB:gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),maxTex:gl.getParameter(gl.MAX_TEXTURE_SIZE)};
+  return{adv,drw,vel,ua,ud,uv,type,VA:null,VB:null,precise:type!==gl.UNSIGNED_BYTE,A:null,B:null,sw:0,sh:0,maxRB:gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),maxTex:gl.getParameter(gl.MAX_TEXTURE_SIZE)};
 }
 function tex(w,h,type){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,type,null);return t}
@@ -728,12 +745,15 @@ function simResize(){
   const old=GLX.A,nA=target(sw,sh,GLX.type),nB=target(sw,sh,GLX.type);
   if(old){gl.useProgram(GLX.adv);bindAdv(0,1,[]);gl.bindFramebuffer(gl.FRAMEBUFFER,nA.f);gl.viewport(0,0,sw,sh);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,old.t);gl.drawArrays(gl.TRIANGLES,0,3);gl.bindFramebuffer(gl.FRAMEBUFFER,null)}
   freeT(GLX.A);freeT(GLX.B);GLX.A=nA;GLX.B=nB;GLX.sw=sw;GLX.sh=sh;
+  freeT(GLX.VA);freeT(GLX.VB);const vw=Math.max(64,sw>>1),vh=Math.max(32,sh>>1);GLX.VA=target(vw,vh,GLX.type);GLX.VB=target(vw,vh,GLX.type);GLX.vw=vw;GLX.vh=vh;
+  if(!GLX.precise)for(const x of [GLX.VA,GLX.VB]){gl.bindFramebuffer(gl.FRAMEBUFFER,x.f);gl.clearColor(.5,.5,0,1);gl.clear(gl.COLOR_BUFFER_BIT)}gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.clearColor(0,0,0,1);
 }
 const CEN=[.5,.55];
 function bindAdv(dt,diss,spl){
-  const u=GLX.ua;gl.uniform1i(u.D,0);gl.uniform1f(u.T,simT);gl.uniform1f(u.dt,dt);gl.uniform1f(u.diss,diss);gl.uniform1f(u.asp,W/H);gl.uniform1f(u.turb,1+bandM*.45);gl.uniform1f(u.FV,flyV);gl.uniform2f(u.C,CEN[0],CEN[1]);
-  const sv=new Float32Array(32),sc=new Float32Array(24);spl.slice(0,8).forEach((s,i)=>{sv.set([s.x,s.y,s.r,s.a],i*4);sc.set(s.c,i*3)});
-  gl.uniform4fv(u.S,sv);gl.uniform3fv(u.SC,sc);gl.uniform1i(u.N,Math.min(8,spl.length));
+  const u=GLX.ua;gl.uniform1i(u.D,0);gl.uniform1f(u.T,simT);gl.uniform1f(u.dt,dt);gl.uniform1f(u.diss,diss);gl.uniform1f(u.asp,W/H);gl.uniform1f(u.turb,1+bandM*.45+handE*.9);gl.uniform1f(u.FV,flyV);gl.uniform2f(u.C,CEN[0],CEN[1]);
+  const sv=new Float32Array(SN*4),sc=new Float32Array(SN*3);spl.slice(0,SN).forEach((s,i)=>{sv.set([s.x,s.y,s.r,s.a],i*4);sc.set(s.c,i*3)});
+  gl.uniform4fv(u.S,sv);gl.uniform3fv(u.SC,sc);gl.uniform1i(u.N,Math.min(SN,spl.length));
+  gl.uniform1i(u.VT,1);gl.uniform1f(u.E,GLX.precise?1:0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,GLX.VA?GLX.VA.t:null);gl.activeTexture(gl.TEXTURE0);
   const pu=new Float32Array(8),ps=dt?pushes.slice(0,2):[];ps.forEach((q,i)=>pu.set(q,i*4));gl.uniform4fv(u.PU,pu);gl.uniform1i(u.NP,ps.length);
 }
 let pushes=[];
@@ -753,9 +773,16 @@ function stepNebula(dt){
   // collect splats: every held note keeps pouring gas; each new note adds a puff
   const spl=[],dtk=Math.min(dt,.05)*60;
   for(const s of shots.splice(0)){spl.push({x:s.x/W,y:1-s.y/H,r:s.r,a:s.a,c:hsl(s.h,.9,.55)})}
-  for(const q of handGas)spl.push({x:q.x,y:q.y,r:q.r,a:q.a*dtk,c:q.c});
   for(const p of ptrs.values()){spl.push({x:p.x/W,y:1-p.y/H,r:.0012+.0022*p.e,a:(.01+.02*p.e)*dtk*(p.kind==='ghost'?.6:1),c:hsl(p.h,.9,.55)})}
-  gl.useProgram(GLX.adv);bindAdv(dt,gallery?Math.pow(.9965,dtk):(GLX.precise?Math.pow(.99993,dtk):1),spl.slice(-8));
+  for(const q of handGas.sort((a,b)=>b.s-a.s))spl.push({x:q.x,y:q.y,r:q.r,a:q.a*dtk,c:q.c});
+  // stir the momentum field with the hands
+  if(GLX.VA&&dt){const u=GLX.uv,im=imps.sort((a,b)=>b.p-a.p).slice(0,NI),I=new Float32Array(NI*4),K=new Float32Array(NI*4);im.forEach((q,i)=>{I.set([q.x,q.y,q.vx,q.vy],i*4);K.set([q.r,q.spin,q.rad,q.k],i*4)});
+    gl.useProgram(GLX.vel);gl.uniform1i(u.V,0);gl.uniform1f(u.dt,dt);gl.uniform1f(u.asp,W/H);gl.uniform1f(u.vd,Math.pow(.982,dtk));gl.uniform1f(u.E,GLX.precise?1:0);gl.uniform2f(u.px,1/GLX.vw,1/GLX.vh);
+    gl.uniform4fv(u.I,I);gl.uniform4fv(u.IK,K);gl.uniform1i(u.NIn,im.length);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,GLX.VB.f);gl.viewport(0,0,GLX.vw,GLX.vh);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,GLX.VA.t);gl.drawArrays(gl.TRIANGLES,0,3);[GLX.VA,GLX.VB]=[GLX.VB,GLX.VA]}
+  imps=[];
+  const live=CD&&st.condV;
+  gl.useProgram(GLX.adv);bindAdv(dt,gallery?Math.pow(.9965,dtk):live?Math.pow(.997,dtk):(GLX.precise?Math.pow(.99993,dtk):1),spl.slice(0,SN));
   gl.bindFramebuffer(gl.FRAMEBUFFER,GLX.B.f);gl.viewport(0,0,GLX.sw,GLX.sh);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,GLX.A.t);gl.drawArrays(gl.TRIANGLES,0,3);
   [GLX.A,GLX.B]=[GLX.B,GLX.A];
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.useProgram(GLX.drw);drawUniforms(W,H,1.15);gl.viewport(0,0,neb.width,neb.height);gl.bindTexture(gl.TEXTURE_2D,GLX.A.t);gl.drawArrays(gl.TRIANGLES,0,3);
@@ -825,7 +852,7 @@ function frame(now){
     g.fillStyle=gr;g.beginPath();g.arc(p.x,p.y,rad,0,6.2832);g.fill();
     if(p.kind==='loop'){g.beginPath();g.arc(p.x,p.y,rad+6,0,6.2832);g.setLineDash([2,6]);g.strokeStyle=`hsla(${p.h},80%,80%,.35)`;g.lineWidth=1;g.stroke();g.setLineDash([])}
   }
-  drawHands();
+  drawPaintTrails();drawHands();
   if(filmCtx){filmCtx.drawImage(neb,0,0,filmCv.width,filmCv.height);filmCtx.drawImage(cv,0,0,filmCv.width,filmCv.height)}
   requestAnimationFrame(frame);
 }
@@ -908,7 +935,7 @@ function conductStop(){
   for(const h of me.hands)upHand(h);
   if(me.stream)me.stream.getTracks().forEach(t=>t.stop());camV.srcObject=null;try{me.lm&&me.lm.close()}catch(e){}
   if(A)A.bus.gain.setTargetAtTime(1,A.ctx.currentTime,.3);
-  pushes=[];handGas=[];handFly=0;camEl.hidden=true;buildLanes();syncUI();
+  pushes=[];handGas=[];handFly=0;handE=0;imps=[];camEl.hidden=true;buildLanes();syncUI();
 }
 const clamp01=v=>Math.max(0,Math.min(1,v));
 const FV=['','f1','f2','f3'];function upHand(h){FV.forEach(k=>up('h'+h.id+k))}
@@ -924,7 +951,7 @@ function conductTick(now){
   const hs=me.hands;
   // roles: with two hands the one on the visitor's left leads the band
   hs.forEach(h=>h.role='mel');if(hs.length>1){const L=hs[0].x<hs[1].x?hs[0]:hs[1];L.role='expr'}
-  let expr=null;handGas=[];handFly=0;
+  let expr=null;handGas=[];handFly=0;if(!st.condV)handE*=.9;
   if(st.condV){visualHands(me,hs,now);return}
   for(const h of hs){
     if(h.role==='expr'){expr=h;upHand(h);continue}
@@ -957,22 +984,67 @@ function conductTick(now){
     `Right hand plays · left hand leads the band${TR.on?' (beat on)':''}`);
 }
 /* visuals only: the hands paint and steer the nebula, the music is left alone.
-   An open hand pours gas from the palm and each raised finger, its height picks the colour; pinch for a fine bright thread;
-   a fist stops pouring; a fast sweep pushes the gas; two open hands raised high fly you forward. */
-let handGas=[],handFly=0;
+   Every fingertip and the palm pour their own stream of gas, and the faster a point moves the wider, brighter and hotter its stream.
+   Moving hands drag the gas with real momentum and spin it into eddies; a fast flick bursts; a fist shoves without paint;
+   bring two open hands together for a shockwave; two open hands held high fly you forward. */
+let handGas=[],handFly=0,imps=[],handE=0,clapT=0,lastClapD=1e9;
+const VPTS=[-1,4,8,12,16,20];// palm, then thumb to little fingertip
 function visualHands(me,hs,now){
-  for(const h of hs){upHand(h);h.role='paint';
-    if(!h.open)continue;
-    const hue=(330-h.sy*160+(h.id%2)*24+360)%360,fine=h.pinch!=null&&h.pinch<.35;h.hue=hue;
-    handGas.push({x:h.x/W,y:1-h.y/H,r:fine?.0009:.0026,a:fine?.05:.026,c:hsl(hue,.9,fine?.68:.55)});
-    if(h.tips)for(let k=1;k<h.tips.length&&k<3;k++){const q=h.tips[k];if(q)handGas.push({x:q[0]/W,y:1-q[1]/H,r:.0012,a:.018,c:hsl(hue+k*14,.9,.6)})}
+  const T=now/1000;let E=0;
+  for(const h of hs){upHand(h);h.role='paint';if(!h.pts)continue;
+    if(!h.vp)h.vp=VPTS.map(()=>({x:0,y:0,vx:0,vy:0,px:null,py:null,lx:null,ly:null,gx:null,gy:null,sp:0}));
+    const fresh=h.pts!==h.lastPts,dtp=fresh&&h.lastPtsT?Math.max(.016,(now-h.lastPtsT)/1000):0;
+    const base=190+(1-h.sy)*140+Math.sin(T*.35+h.id)*22+(h.id%2)*18;h.hue=base;
+    VPTS.forEach((li,k)=>{const P=h.vp[k];
+      let x,y;if(li<0){x=0;y=0;for(const i of [0,5,9,13,17]){x+=h.pts[i][0];y+=h.pts[i][1]}x/=5;y/=5}else{x=h.pts[li][0];y=h.pts[li][1]}
+      if(fresh&&P.px!=null&&dtp){P.vx=P.vx*.35+(x-P.px)/dtp*.65;P.vy=P.vy*.35+(y-P.py)/dtp*.65}
+      if(fresh){P.px=x;P.py=y}
+      // the camera updates about 30 times a second; ease toward it every frame so streams and trails curve instead of jumping
+      if(P.ex==null){P.ex=x;P.ey=y}P.ex+=(x-P.ex)*.38;P.ey+=(y-P.ey)*.38;x=P.ex;y=P.ey;
+      P.x=x;P.y=y;P.sp=Math.hypot(P.vx,P.vy)/Math.max(W,H);
+      const sp=Math.min(3,P.sp);E+=sp*(k?.12:.4);P.hue=base+(k-2.5)*14+sp*30;
+      // momentum: drag the gas along with the point, the palm also spins it (left and right hands spin opposite ways)
+      if(k===0||sp>.08)imps.push({x:x/W,y:1-y/H,vx:P.vx/W*1.25,vy:-P.vy/H*1.25,r:k?.0016:(h.open?.007:.01),spin:k?0:(h.id%2?1:-1)*(.15+sp*.55)*(h.open?1:.3),rad:0,k:h.open?(k?.35:.55):.9,p:sp+(k?0:4)});
+      if(h.open){
+        const r=(k?.0007:.0022)*(1+sp*2.2),a=(k?.026:.022)*(1+sp*2.6),lit=Math.min(.8,.5+sp*.12),c=hsl(P.hue,.95,lit);
+        const lx=P.lx==null?x:P.lx,ly=P.ly==null?y:P.ly,d=Math.hypot(x-lx,y-ly),n=Math.min(3,1+Math.floor(d/(Math.max(W,H)*.03)));
+        for(let j=1;j<=n;j++){const f=j/n;handGas.push({x:(lx+(x-lx)*f)/W,y:1-(ly+(y-ly)*f)/H,r,a,c,s:sp+(k?0:.5)})}
+        if(k&&sp>.7&&Math.random()<.5)burst(x,y,P.hue,1);
+      }
+      P.lx=x;P.ly=y;
+    });
+    if(fresh){h.lastPts=h.pts;h.lastPtsT=now}
+    // a fast flick of the palm bursts; a fast fist punches the gas outward without adding colour
+    const P0=h.vp[0];
+    if(P0.sp>1.3&&now-(h.burstT||0)>320){h.burstT=now;
+      if(h.open){shots.push({x:P0.x,y:P0.y,h:P0.hue,r:.012,a:.75});shots.push({x:P0.x,y:P0.y,h:P0.hue+60,r:.004,a:1.2});burst(P0.x,P0.y,P0.hue,26)}
+      ripples.push({x:P0.x,y:P0.y,h:P0.hue,r:10,life:1,s:4.5});
+      imps.push({x:P0.x/W,y:1-P0.y/H,vx:0,vy:0,r:.012,spin:0,rad:h.open?1.1:1.8,k:0,p:9})}
   }
+  // two open hands brought together: a shockwave from the point where they meet
+  const op=hs.filter(h=>h.open&&h.vp);
+  if(op.length>1){const a=op[0].vp[0],b=op[1].vp[0],d=Math.hypot(a.x-b.x,a.y-b.y)/Math.max(W,H);
+    if(d<.13&&lastClapD>d+.004&&now-clapT>700){clapT=now;const mx=(a.x+b.x)/2,my=(a.y+b.y)/2,h0=(T*40)%360;
+      for(let i=0;i<10;i++){const an=i/10*6.2832,R=Math.min(W,H)*.07;shots.push({x:mx+Math.cos(an)*R,y:my+Math.sin(an)*R,h:h0+i*36,r:.003,a:.9})}
+      shots.push({x:mx,y:my,h:h0,r:.02,a:.6});burst(mx,my,h0,60);ripples.push({x:mx,y:my,h:h0,r:14,life:1,s:7});
+      imps.push({x:mx/W,y:1-my/H,vx:0,vy:0,r:.03,spin:0,rad:2.4,k:0,p:20})}
+    lastClapD=d;
+    handFly=Math.min(1.2,Math.max(0,(1-(op[0].sy+op[1].sy)/2-.25)*2))}else lastClapD=1e9;
+  handE+=(Math.min(2,E)-handE)*.15;
   if(A&&!me.expr0){A.bus.gain.setTargetAtTime(1,A.ctx.currentTime,.3);me.expr0=1}
-  const op=hs.filter(h=>h.open);if(op.length>1)handFly=Math.min(1.2,Math.max(0,(1-(op[0].sy+op[1].sy)/2-.25)*2));
   me.expr=null;if(hs.length){me.seen=now;lastInput=now}
-  for(const h of hs){const sp=Math.hypot(h.vx,h.vy);if(sp>350&&pushes.length<2)pushes.push([h.x/W,1-h.y/H,h.vx/W*.55,-h.vy/H*.55])}
-  camSay(!hs.length?'Raise an open hand to paint':hs.length===1?(hs[0].open?'Painting · height picks the colour, pinch for a fine thread, sweep to push':'Open your hand to paint'):
-    handFly>.05?'Flying forward · lower your hands to slow down':'Painting with both hands · raise both to fly forward');
+  camSay(!hs.length?'Raise an open hand to paint':hs.length===1?(hs[0].open?'Painting · move fast for brighter streams, flick to burst, fist to shove':'Fist shoves the gas · open your hand to paint'):
+    handFly>.05?'Flying forward · lower your hands to slow down':'Both hands · clap them together for a shockwave, raise both to fly');
+}
+/* glowing light trails behind each fingertip and palm, on the overlay that fades a little every frame */
+function drawPaintTrails(){
+  if(!CD||!st.condV)return;g.save();g.globalCompositeOperation='lighter';g.lineCap='round';
+  for(const h of CD.hands){if(!h.vp)continue;
+    h.vp.forEach((P,k)=>{if(P.gx!=null&&h.open){const sp=Math.min(3,P.sp),w=(k?1.6:4)*(1+sp*2.5);
+      g.strokeStyle=`hsla(${P.hue|0},95%,62%,${.1+sp*.08})`;g.lineWidth=w*3.2;g.beginPath();g.moveTo(P.gx,P.gy);g.lineTo(P.x,P.y);g.stroke();
+      g.strokeStyle=`hsla(${P.hue|0},100%,86%,${.35+sp*.2})`;g.lineWidth=w;g.beginPath();g.moveTo(P.gx,P.gy);g.lineTo(P.x,P.y);g.stroke()}
+      P.gx=P.x;P.gy=P.y});}
+  g.restore();
 }
 function setCondV(v){st.condV=v;save();if(CD){for(const h of CD.hands)upHand(h);CD.expr0=0;if(A&&!v)A.bus.gain.setTargetAtTime(1,A.ctx.currentTime,.3)}handGas=[];handFly=0;renderCondMode();
   toast(v?'Hands now paint the nebula only. The music is left alone.':'Hands play music and paint again.')}
