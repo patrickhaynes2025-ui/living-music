@@ -73,6 +73,10 @@ h2{font:700 clamp(34px,5.6vw,56px)/1.04 Syne,sans-serif;text-wrap:balance;margin
 .check input{width:20px;height:20px;accent-color:#b9c4ff}
 .toast{position:fixed;top:calc(env(safe-area-inset-top) + 16px);right:16px;max-width:min(360px,calc(100% - 32px));padding:12px 16px;border-radius:14px;background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);font-size:14px;opacity:0;transform:translateY(-8px);transition:.4s;pointer-events:none;z-index:6}
 .toast.on{opacity:1;transform:none}
+.poem{position:fixed;left:50%;top:22%;transform:translateX(-50%);width:min(820px,calc(100% - 40px));text-align:center;pointer-events:none;z-index:2}
+.poem p{margin:0;font:600 clamp(22px,3.4vw,42px)/1.25 Syne,sans-serif;letter-spacing:.01em;text-wrap:balance;color:#f3f1ff;text-shadow:0 0 18px rgba(170,160,255,.55),0 0 42px rgba(120,110,255,.35);opacity:0;filter:blur(6px);transform:translateY(10px) scale(.98);transition:opacity 1.2s,filter 1.4s,transform 1.6s}
+.poem p.on{opacity:.95;filter:none;transform:none}.poem small{display:block;margin-top:10px;font:500 13px Inter,sans-serif;letter-spacing:.18em;text-transform:uppercase;opacity:.5}
+body.gallery .poem{top:30%}
 .keep{position:fixed;inset:0;z-index:5;background:#020307;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:28px;padding:clamp(16px,3vw,40px);overflow:auto}
 .keep[hidden]{display:none}
 .keep .art{display:grid;place-items:center;min-height:0}
@@ -138,6 +142,11 @@ body.gallery .cam video{opacity:.3}
   <div class="row"><label class="chip">＋ Add your own<input type="file" id="stemFile" accept="audio/*" multiple></label></div>
   <div class="loops" id="stemList"></div>
   <p class="fine" style="margin:-4px 0 14px">Tap a preloaded voice to add it (recorded in C at 78 BPM; they follow your tempo, and the pitch moves a little with it). Or add your own isolated vocal tracks, or any stem. Each one loops on its own: when the beat is running it starts on the next bar, and a restart of the beat lines it up again. Stems go through 8D and into your recording. Set the tempo to the song's tempo so they sit in time.</p>
+  <h3>Poems</h3>
+  <div class="row" id="poemRow" role="group" aria-label="Poem"></div>
+  <div class="row" id="poemVoiceRow" role="group" aria-label="Poem voice"></div>
+  <div class="row"><button class="chip" id="bPoem">▶ Start the poem</button></div>
+  <p class="fine" style="margin:-4px 0 14px">Three poems written for Living Music, about space, the Earth, love and each other. Hear them as spoken word in her voice or his, or choose Words only to see the lines drift through the nebula and sing or speak them yourself. With the beat running, a poem starts on the next bar.</p>
   <h3>Scale</h3><div class="row" id="scaleRow"></div>
   <h3>Echo</h3><div class="row"><input type="range" id="echo" min="0" max="0.8" step="0.01" aria-label="Echo amount"></div>
 </section>
@@ -202,6 +211,7 @@ body.gallery .cam video{opacity:.3}
 <button class="chip" id="exitG">Exit gallery</button>
 <div class="hint" id="hint">Touch the screen to play</div>
 <div class="toast" id="toast" role="status"></div>
+<div class="poem" id="poem" aria-live="polite"><p id="poemLine"></p><small id="poemTitle"></small></div>
 
 <script>
 {
@@ -216,11 +226,11 @@ const BIN=[{n:'Off',v:0},{n:'Theta 6 Hz',v:6},{n:'Schumann 7.83 Hz',v:7.83},{n:'
 const ROWS=['Kick','Snare','Hat','Perc'],RH=[350,20,190,50];
 const E16='................';
 const KITS={Heartbeat:['x..x....x..x....',E16,E16,'......x.......x.'],Downtempo:['x.....x...x.....','....x.......x...','..x...x...x...x.','.......x......x.'],Pulse:['x...x...x...x...','....x.......x...','..x...x...x...x.','x..x..x...x..x..'],Ritual:['x..x..x.x..x..x.',E16,'x.x.x.x.x.x.x.x.','..x...x...x...x.'],Empty:[E16,E16,E16,E16]};
-const st={scale:'Pentatonic',voice:'Glass',echo:.3,bpm:78,tune:440,drone:'off',bin:0,d8:false,bars:2,micLv:.9,groove:'off',vfx:'Clean',vRev:.25,vEcho:0,pat:KITS.Downtempo.slice()};
+const st={scale:'Pentatonic',voice:'Glass',echo:.3,bpm:78,tune:440,drone:'off',bin:0,d8:false,bars:2,micLv:.9,groove:'off',poem:'stardust',poemV:'her',vfx:'Clean',vRev:.25,vEcho:0,pat:KITS.Downtempo.slice()};
 try{Object.assign(st,JSON.parse(localStorage.getItem('living-music-3')||'{}'))}catch(e){}
-if(!SCALES[st.scale])st.scale='Pentatonic';if(!INSTR.includes(st.voice))st.voice='Glass';if(!['Clean','Tuned','Harmony','Deep','Robot','Radio'].includes(st.vfx))st.vfx='Clean';
+if(!SCALES[st.scale])st.scale='Pentatonic';if(!INSTR.includes(st.voice))st.voice='Glass';if(!['Clean','Tuned','Harmony','Deep','Robot','Radio'].includes(st.vfx))st.vfx='Clean';if(!['her','him','words'].includes(st.poemV))st.poemV='her';
 if(!Array.isArray(st.pat)||st.pat.length!==4)st.pat=KITS.Downtempo.slice();
-const MIXD={beat:1,kick:1,snare:1,hat:1,perc:1,inst:1,loops:1,stems:1,voice:1,tones:1,groove:1,backing:1,master:1};
+const MIXD={beat:1,kick:1,snare:1,hat:1,perc:1,inst:1,loops:1,stems:1,voice:1,tones:1,groove:1,backing:1,poem:1,master:1};
 st.mix=Object.assign({},MIXD,st.mix&&typeof st.mix==='object'?st.mix:{});
 const save=()=>{try{localStorage.setItem('living-music-3',JSON.stringify(st))}catch(e){}};
 
@@ -304,13 +314,13 @@ function initAudio(){
   const drum=c.createGain(),dVerb=c.createGain();drum.gain.value=.8;dVerb.gain.value=.12;const kick=c.createGain();kick.gain.value=.72;kick.connect(comp);drum.connect(drDry);drDry.connect(comp);drum.connect(drWet);drWet.connect(orb);drum.connect(dVerb);dVerb.connect(rv);
   const nb=c.createBuffer(1,c.sampleRate,c.sampleRate),nd=nb.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
   const G0=d=>{const g=c.createGain();g.connect(d);return g};
-  const dg=[G0(kick),G0(drum),G0(drum),G0(drum)],instG=G0(bus),loopG=G0(bus),stemG=G0(bus),micG=G0(bus),grooveG=G0(bus),bedG=G0(bus),toneG=G0(comp),tv=G0(rv);tv.gain.value=.3;toneG.connect(tv);
+  const dg=[G0(kick),G0(drum),G0(drum),G0(drum)],instG=G0(bus),loopG=G0(bus),stemG=G0(bus),micG=G0(bus),grooveG=G0(bus),bedG=G0(bus),poemG=G0(bus),toneG=G0(comp),tv=G0(rv);tv.gain.value=.3;toneG.connect(tv);
   // live voice effects: vIn -> character preset -> vOut -> dry + its own reverb + its own echo -> micG
   const vIn=c.createGain(),vOut=c.createGain(),vRv=c.createConvolver(),vRvS=G0(vRv),vDl=c.createDelay(2),vFb=c.createGain(),vLp=lp(c,3200,.5),vEcS=G0(vDl);
   vRv.buffer=impulse(c,4.2);vRv.connect(micG);vOut.connect(micG);vOut.connect(vRvS);vOut.connect(vEcS);vDl.delayTime.value=60/st.bpm*.75;vFb.gain.value=.45;vDl.connect(vLp);vLp.connect(vFb);vFb.connect(vDl);vLp.connect(micG);
   vRvS.gain.value=st.vRev*.9;vEcS.gain.value=st.vEcho;
   const recDest=c.createMediaStreamDestination?c.createMediaStreamDestination():null;if(recDest)master.connect(recDest);
-  A={ctx:c,bus,comp,master,an,dSend,dl,rSend,rv,dry8,wet8,orb,orb2,shade,rvDry,rvWet,drDry,drWet,drum,kick,dg,instG,loopG,stemG,micG,toneG,grooveG,bedG,vIn,vOut,vRvS,vEcS,vDl,vfx:null,psOK:false,noise:nb,dr:null,sample:null,sampleBase:261.63,recDest,
+  A={ctx:c,bus,comp,master,an,dSend,dl,rSend,rv,dry8,wet8,orb,orb2,shade,rvDry,rvWet,drDry,drWet,drum,kick,dg,instG,loopG,stemG,micG,toneG,grooveG,bedG,poemG,vIn,vOut,vRvS,vEcS,vDl,vfx:null,psOK:false,noise:nb,dr:null,sample:null,sampleBase:261.63,recDest,
      freq:new Uint8Array(an.frequencyBinCount)};
   applyMix(true);set8D(true);c.resume();
   if(c.audioWorklet&&window.Blob){c.audioWorklet.addModule(URL.createObjectURL(new Blob([PS_SRC],{type:'application/javascript'}))).then(()=>{A.psOK=A.psDone=true;buildVFX();loadScratch()}).catch(()=>{A.psDone=true;buildVFX()})}
@@ -445,6 +455,60 @@ function groove(b,t){
 }
 function renderGroove(){chips($('#grooveRow'),GROOVES.map(k=>({k,n:k==='off'?'No groove':'Groove: '+k})),st.groove,k=>{initAudio();st.groove=k;if(k!=='off'&&!TR.on)play(true);save();renderGroove()})}
 renderGroove();
+
+/* ================= POEMS: spoken word over the music, each line drifting through the nebula ================= */
+const POEMS=[
+ {id:'stardust',t:'Stardust',h:265,lines:['We are made of what the old stars gave away,','iron in the blood, calcium in the bone,','light that left before the Earth had a name','still finding its way home.','Look up. The dark is not empty.','It is crowded with every fire that ever burned.','And somewhere in that slow cathedral of distance,','two specks of borrowed dust','turned toward each other,','and learned.']},
+ {id:'small-blue',t:'Small Blue',h:200,lines:['From far enough away, there are no borders,','just the turning of one blue stone,','oceans breathing in their sleep,','forests keeping time in their green bones.','Every river is a sentence the mountains are still saying.','Every seed is a promise made in the dark.','Hold this ground the way you hold a hand,','gently,','as if it might hold you back.','It does.','It always has.']},
+ {id:'orbit',t:'Orbit',h:320,lines:['I do not need the whole sky.','I need the one place it bends around you.','We are two bodies falling,','always falling,','and never hitting the ground.','That is all an orbit is.','That is all love is:','the long, patient fall','of one light around another,','neither one letting go.']}];
+const POEM_T=Object.assign({
+'stardust-him':[0.16,3.92,7.76,11.04,14.08,17.744,21.92,25.76,28.507,30.48],
+'stardust-her':[0.16,4.08,8.24,11.76,14.88,18.624,23.326,27.04,29.6,31.92],
+'small-blue-her':[0.08,3.76,6.96,9.68,13.84,18.24,22.32,25.6,26.853,29.257,30.48],
+'small-blue-him':[0.08,3.68,7.04,10.096,14.32,18.64,23.04,26.304,27.504,30.0,31.28],
+'orbit-her':[0.16,2.72,6.96,10.0,11.76,14.88,18.12,20.928,23.493,26.528],
+'orbit-him':[0.16,3.12,7.28,10.0,11.968,14.8,17.6,20.288,22.72,25.44]},window.POEM_TIMES||{});
+let PM=null;const poemEl=$('#poemLine'),poemTi=$('#poemTitle');
+function poemShow(txt,title){poemEl.classList.remove('on');clearTimeout(poemShow.t);poemShow.t=setTimeout(()=>{poemEl.textContent=txt;poemTi.textContent=title||'';if(txt)poemEl.classList.add('on')},txt?420:0)}
+/* line start times: measured from the recording's pauses (gaps of 0.3 s or more), matched to the lines; falls back to spacing by length */
+function poemTimes(buf,n){
+  const d=buf.getChannelData(0),sr=buf.sampleRate,hop=Math.round(sr*.02),fr=[];let pk=0;
+  for(let i=0;i+hop<=d.length;i+=hop){let e=0;for(let j=i;j<i+hop;j+=2)e+=d[j]*d[j];const r=Math.sqrt(e/(hop/2));fr.push(r);if(r>pk)pk=r}
+  const th=pk*.06,on=fr.map(r=>r>th),seg=[];let st=-1,gap=0;
+  for(let i=0;i<on.length;i++){if(on[i]){if(st<0)st=i;gap=0}else if(st>=0){gap++;if(gap>=15){seg.push([st,i-gap]);st=-1;gap=0}}}
+  if(st>=0)seg.push([st,on.length-1]);
+  while(seg.length>n){let bi=1,bg=1e9;for(let i=1;i<seg.length;i++){const g=seg[i][0]-seg[i-1][1];if(g<bg){bg=g;bi=i}}seg[bi-1][1]=seg[bi][1];seg.splice(bi,1)}
+  if(seg.length===n)return seg.map(x=>x[0]*.02);
+  return null}
+async function poemStart(){
+  initAudio();if(!A)return;poemStop();const P=POEMS.find(x=>x.id===st.poem)||POEMS[0],me=PM={P,i:-1,src:null,t0:0,times:null};S.instr.add('Poem: '+P.t);
+  const c=A.ctx;let start=c.currentTime+.15;if(TR.on)start=Math.max(start,timeAt(Math.ceil(beatAt(c.currentTime)/4-1e-6)*4));
+  if(st.poemV!=='words'){
+    try{$('#bPoem').textContent='Loading…';const r=await fetch('poems/'+P.id+'-'+st.poemV+'.mp3');if(!r.ok)throw 0;const buf=await c.decodeAudioData(await r.arrayBuffer());if(PM!==me)return;
+      me.times=(POEM_T[P.id+'-'+st.poemV])||poemTimes(buf,P.lines.length);
+      if(!me.times){let acc=0;const tot=P.lines.reduce((a,l)=>a+l.length+12,0);me.times=P.lines.map(l=>{const t=acc/tot*buf.duration;acc+=l.length+12;return t})}
+      start=Math.max(start,c.currentTime+.05);const src=c.createBufferSource();src.buffer=buf;src.connect(A.poemG);src.start(start);me.src=src;me.t0=start;me.end=start+buf.duration;
+      src.onended=()=>{if(PM===me)setTimeout(()=>{if(PM===me)poemStop()},2500)}}
+    catch(e){toast('That recording could not be loaded, so the words will play on their own.');}}
+  if(PM!==me)return;
+  if(!me.src){const per=TR.on?8*60/TR.bpm:4.2;me.t0=start;me.times=P.lines.map((_,i)=>i*per);me.end=start+P.lines.length*per+1}
+  syncPoem();
+}
+function poemStop(){if(!PM)return;const me=PM;PM=null;if(me.src){try{me.src.stop()}catch(e){}me.src.disconnect()}poemShow('');syncPoem()}
+function poemTick(){
+  const me=PM;if(!me||!A||!me.times)return;const t=A.ctx.currentTime-me.t0;if(t<0)return;
+  let i=-1;for(let k=0;k<me.times.length;k++)if(t>=me.times[k]-.05)i=k;
+  if(i!==me.i){me.i=i;if(i>=0){poemShow(me.P.lines[i],me.P.t);
+    // each line breathes a soft wash of gas into the nebula
+    const h=me.P.h+(i%3-1)*18;for(let k=0;k<3;k++)shots.push({x:W*(.3+.4*Math.random()),y:H*(.32+.2*Math.random()),h,r:.006,a:.16})}}
+  if(!me.src&&A.ctx.currentTime>me.end)poemStop();
+}
+function syncPoem(){const b=$('#bPoem');if(b)b.textContent=PM?'■ Stop the poem':'▶ Start the poem'}
+function renderPoems(){
+  chips($('#poemRow'),POEMS.map(p=>({k:p.id,n:p.t})),st.poem,k=>{st.poem=k;save();renderPoems();if(PM)poemStart()});
+  chips($('#poemVoiceRow'),[{k:'her',n:'Her voice'},{k:'him',n:'His voice'},{k:'words',n:'Words only'}],st.poemV,k=>{st.poemV=k;save();renderPoems();if(PM)poemStart()})}
+renderPoems();
+$('#bPoem').onclick=()=>{if(PM)poemStop();else poemStart()};
 
 /* ================= RECORDERS (session sound + optional film) ================= */
 let AR=null,FR=null,wantFilm=false,filmCv=null,filmCtx=null;
@@ -711,7 +775,7 @@ function frame(now){
   attract(now,t);
   if(A){A.an.getByteFrequencyData(A.freq);const F=A.freq,band=(a,b)=>{let s=0;for(let i=a;i<b;i++)s+=F[i];return s/((b-a)*255)};
     bandL+=(band(1,8)-bandL)*.06;bandM+=(band(8,60)-bandM)*.04;bandH+=(band(60,220)-bandH)*.07}
-  micTick();conductTick(now);
+  micTick();conductTick(now);poemTick();
   loopTick(beatNow());
   const oa=TR.on?beatNow()/8*6.2832:t*.52;
   if(A&&st.d8){const c=A.ctx.currentTime,rad=1.15+.35*Math.sin(oa*.5),front=Math.cos(oa),
@@ -1036,10 +1100,10 @@ function syncUI(){
 setInterval(()=>{if(rec)syncUI()},250);
 /* mixer: one fader per drum and per sound source, kept in st.mix */
 const MIXUI=[['mixBeat',[['beat','All drums'],['kick','Kick'],['snare','Snare'],['hat','Hat'],['perc','Perc']]],
-  ['mixSnd',[['inst','Instrument'],['loops','Loops'],['stems','Stems'],['voice','Voice'],['tones','Tones'],['groove','Groove'],['backing','Backing']]],['mixAll',[['master','Master']]]];
+  ['mixSnd',[['inst','Instrument'],['loops','Loops'],['stems','Stems'],['voice','Voice'],['tones','Tones'],['groove','Groove'],['backing','Backing'],['poem','Poem voice']]],['mixAll',[['master','Master']]]];
 function applyMix(now){if(!A)return;const t=A.ctx.currentTime,m=st.mix,G=(p,v)=>now?(p.gain.value=v):p.gain.setTargetAtTime(v,t,.03);
   G(A.kick,.72*m.beat);G(A.drum,.8*m.beat);['kick','snare','hat','perc'].forEach((k,i)=>G(A.dg[i],m[k]));
-  G(A.instG,m.inst);G(A.loopG,m.loops);G(A.stemG,m.stems);G(A.micG,m.voice);G(A.toneG,m.tones);G(A.grooveG,m.groove);G(A.bedG,m.backing);G(A.master,.85*m.master)}
+  G(A.instG,m.inst);G(A.loopG,m.loops);G(A.stemG,m.stems);G(A.micG,m.voice);G(A.toneG,m.tones);G(A.grooveG,m.groove);G(A.bedG,m.backing);G(A.poemG,m.poem);G(A.master,.85*m.master)}
 const pct=v=>Math.round(v*100)+'%';
 MIXUI.forEach(([id,list])=>list.forEach(([k,n])=>{const l=document.createElement('label'),sp=document.createElement('span'),r=document.createElement('input'),b=document.createElement('b');
   sp.textContent=n;r.type='range';r.min=0;r.max=1.5;r.step=.01;r.dataset.mix=k;r.setAttribute('aria-label',n+' level');b.dataset.mixn=k;
