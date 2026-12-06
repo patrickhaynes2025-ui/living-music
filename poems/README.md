@@ -41,3 +41,42 @@ That is all love is:
 the long, patient fall
 of one light around another,
 neither one letting go.
+
+## Tidal (the moon, the sea, love)
+
+The moon has never touched the sea,
+and still the sea comes running.
+Twice a day it climbs the shore
+to get a little closer.
+That is how I know you,
+not by the hand,
+but by the pull,
+by the way my whole life leans
+in the direction of your light,
+and rises.
+
+## Same Sky (space, each other)
+
+Tonight you are a thousand miles away,
+and the same stars are standing over both of us.
+The light that reaches your window
+left its fire before either of us was born.
+It does not know our names.
+It does not need to.
+It crosses all that dark
+just to arrive,
+and so will I.
+So will I.
+
+## Breath (Earth, each other)
+
+Every breath you take
+was once a forest breathing out.
+The rain on your face fell first on mountains,
+and before that, on the sea,
+and before that, on someone you will never meet.
+We are not separate.
+We only stand apart,
+the way the fingers of one hand
+stand apart,
+and are still one hand.

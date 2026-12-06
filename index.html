@@ -187,7 +187,9 @@ body.gallery .cam video{opacity:.3}
   <div class="row"><button class="chip" id="bNew">New nebula</button><button class="chip" id="bFilm" aria-pressed="false">Film the session</button></div>
   <div class="row"><button class="chip" id="bFull">Fullscreen</button><button class="chip" id="bGallery">Gallery mode</button></div>
   <div class="row"><button class="chip" id="bConduct2" aria-pressed="false">✋ Conduct with your hands</button></div>
+  <div class="row" id="condRow" role="group" aria-label="What your hands do"></div>
   <p class="fine">Conducting uses the camera to follow your hands. It runs on this device; no picture is recorded or sent anywhere. Raise a finger to play and its height picks the note; a fist is silence. Raise more fingers to build a chord: each finger adds a harmony note from the scale, and the fourth adds the octave, and pinch thumb and index together to soften the tone. Bring in your left hand to lead the band: raise it to swell, open it to start the beat, close it to stop.</p>
+  <p class="fine">Hands paint visuals only: the music carries on untouched while your hands pour and push the gas. An open hand paints, its height picks the colour, raised fingers add streams, a pinch draws a fine bright thread, a fist stops, a fast sweep pushes the gas, and two open hands held high fly you forward through the nebula.</p>
   <p class="fine">Gallery mode hides the controls, plays by itself when nobody is touching, and lets the gas slowly fade so the nebula keeps changing for each visitor.</p>
 </section>
 
@@ -226,9 +228,9 @@ const BIN=[{n:'Off',v:0},{n:'Theta 6 Hz',v:6},{n:'Schumann 7.83 Hz',v:7.83},{n:'
 const ROWS=['Kick','Snare','Hat','Perc'],RH=[350,20,190,50];
 const E16='................';
 const KITS={Heartbeat:['x..x....x..x....',E16,E16,'......x.......x.'],Downtempo:['x.....x...x.....','....x.......x...','..x...x...x...x.','.......x......x.'],Pulse:['x...x...x...x...','....x.......x...','..x...x...x...x.','x..x..x...x..x..'],Ritual:['x..x..x.x..x..x.',E16,'x.x.x.x.x.x.x.x.','..x...x...x...x.'],Empty:[E16,E16,E16,E16]};
-const st={scale:'Pentatonic',voice:'Glass',echo:.3,bpm:78,tune:440,drone:'off',bin:0,d8:false,bars:2,micLv:.9,groove:'off',poem:'stardust',poemV:'her',vfx:'Clean',vRev:.25,vEcho:0,pat:KITS.Downtempo.slice()};
+const st={scale:'Pentatonic',voice:'Glass',echo:.3,bpm:78,tune:440,drone:'off',bin:0,d8:false,bars:2,micLv:.9,groove:'off',poem:'stardust',poemV:'her',condV:false,vfx:'Clean',vRev:.25,vEcho:0,pat:KITS.Downtempo.slice()};
 try{Object.assign(st,JSON.parse(localStorage.getItem('living-music-3')||'{}'))}catch(e){}
-if(!SCALES[st.scale])st.scale='Pentatonic';if(!INSTR.includes(st.voice))st.voice='Glass';if(!['Clean','Tuned','Harmony','Deep','Robot','Radio'].includes(st.vfx))st.vfx='Clean';if(!['her','him','words'].includes(st.poemV))st.poemV='her';
+if(!SCALES[st.scale])st.scale='Pentatonic';if(!INSTR.includes(st.voice))st.voice='Glass';if(!['Clean','Tuned','Harmony','Deep','Robot','Radio'].includes(st.vfx))st.vfx='Clean';if(!['her','him','words'].includes(st.poemV))st.poemV='her';st.condV=st.condV===true;
 if(!Array.isArray(st.pat)||st.pat.length!==4)st.pat=KITS.Downtempo.slice();
 const MIXD={beat:1,kick:1,snare:1,hat:1,perc:1,inst:1,loops:1,stems:1,voice:1,tones:1,groove:1,backing:1,poem:1,master:1};
 st.mix=Object.assign({},MIXD,st.mix&&typeof st.mix==='object'?st.mix:{});
@@ -460,7 +462,10 @@ renderGroove();
 const POEMS=[
  {id:'stardust',t:'Stardust',h:265,lines:['We are made of what the old stars gave away,','iron in the blood, calcium in the bone,','light that left before the Earth had a name','still finding its way home.','Look up. The dark is not empty.','It is crowded with every fire that ever burned.','And somewhere in that slow cathedral of distance,','two specks of borrowed dust','turned toward each other,','and learned.']},
  {id:'small-blue',t:'Small Blue',h:200,lines:['From far enough away, there are no borders,','just the turning of one blue stone,','oceans breathing in their sleep,','forests keeping time in their green bones.','Every river is a sentence the mountains are still saying.','Every seed is a promise made in the dark.','Hold this ground the way you hold a hand,','gently,','as if it might hold you back.','It does.','It always has.']},
- {id:'orbit',t:'Orbit',h:320,lines:['I do not need the whole sky.','I need the one place it bends around you.','We are two bodies falling,','always falling,','and never hitting the ground.','That is all an orbit is.','That is all love is:','the long, patient fall','of one light around another,','neither one letting go.']}];
+ {id:'orbit',t:'Orbit',h:320,lines:['I do not need the whole sky.','I need the one place it bends around you.','We are two bodies falling,','always falling,','and never hitting the ground.','That is all an orbit is.','That is all love is:','the long, patient fall','of one light around another,','neither one letting go.']},
+ {id:'tidal',t:'Tidal',h:185,lines:['The moon has never touched the sea,','and still the sea comes running.','Twice a day it climbs the shore','to get a little closer.','That is how I know you,','not by the hand,','but by the pull,','by the way my whole life leans','in the direction of your light,','and rises.']},
+ {id:'same-sky',t:'Same Sky',h:235,lines:['Tonight you are a thousand miles away,','and the same stars are standing over both of us.','The light that reaches your window','left its fire before either of us was born.','It does not know our names.','It does not need to.','It crosses all that dark','just to arrive,','and so will I.','So will I.']},
+ {id:'breath',t:'Breath',h:140,lines:['Every breath you take','was once a forest breathing out.','The rain on your face fell first on mountains,','and before that, on the sea,','and before that, on someone you will never meet.','We are not separate.','We only stand apart,','the way the fingers of one hand','stand apart,','and are still one hand.']}];
 const POEM_T=Object.assign({
 'stardust-him':[0.16,3.92,7.76,11.04,14.08,17.744,21.92,25.76,28.507,30.48],
 'stardust-her':[0.16,4.08,8.24,11.76,14.88,18.624,23.326,27.04,29.6,31.92],
@@ -737,11 +742,12 @@ function stepNebula(dt){
   const ch=CHAKRA.find(x=>x.k===st.drone),tgt=ch&&ch.f?ch.h:252;
   nebH=(nebH+(((tgt-nebH+540)%360)-180)*.02+360)%360;kick*=.9;kickS+=(kick-kickS)*.1;simT+=dt*(1+bandM*.15);
   // fly forward through the nebula while music plays; ease to a stop when it slows or ends
-  const en=(bandL*.5+bandM+bandH)*.75+kickS*.25,tgV=en<.04?0:Math.min(1.2,(en-.04)*1.1*(TR.on?Math.sqrt(st.bpm/78):1));flyV+=(tgV-flyV)*(1-Math.exp(-dt*(tgV>flyV?.9:.6)));flyZ+=flyV*dt*.09*(RM?.4:1);
+  const en=(bandL*.5+bandM+bandH)*.75+kickS*.25,tgV=en<.04?0:Math.min(1.2,(en-.04)*1.1*(TR.on?Math.sqrt(st.bpm/78):1)),tgF=CD&&st.condV?Math.max(tgV,handFly):tgV;flyV+=(tgF-flyV)*(1-Math.exp(-dt*(tgF>flyV?.9:.6)));flyZ+=flyV*dt*.09*(RM?.4:1);
   if(!GLX){return}
   // collect splats: every held note keeps pouring gas; each new note adds a puff
   const spl=[],dtk=Math.min(dt,.05)*60;
   for(const s of shots.splice(0)){spl.push({x:s.x/W,y:1-s.y/H,r:s.r,a:s.a,c:hsl(s.h,.9,.55)})}
+  for(const q of handGas)spl.push({x:q.x,y:q.y,r:q.r,a:q.a*dtk,c:q.c});
   for(const p of ptrs.values()){spl.push({x:p.x/W,y:1-p.y/H,r:.0012+.0022*p.e,a:(.01+.02*p.e)*dtk*(p.kind==='ghost'?.6:1),c:hsl(p.h,.9,.55)})}
   gl.useProgram(GLX.adv);bindAdv(dt,gallery?Math.pow(.9965,dtk):(GLX.precise?Math.pow(.99993,dtk):1),spl.slice(-8));
   gl.bindFramebuffer(gl.FRAMEBUFFER,GLX.B.f);gl.viewport(0,0,GLX.sw,GLX.sh);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,GLX.A.t);gl.drawArrays(gl.TRIANGLES,0,3);
@@ -791,7 +797,7 @@ function frame(now){
   if(CD){// conducting: the scale runs bottom to top, so lanes are horizontal bands with names on the right edge
     const lh=H/n;for(let i=0;i<n;i++){const hh=hueOf(lanes[i]),yy=H-(i+1)*lh;glow[i]*=.94;
       if(glow[i]>.02){g.fillStyle=`hsla(${hh},70%,60%,${glow[i]*.012})`;g.fillRect(0,yy,W,lh)}
-      const root=lanes[i]%12===0;if(root||lh>26){g.font=`${root?600:500} 13px Inter,sans-serif`;g.textAlign='right';g.fillStyle=`hsla(${hh},50%,85%,${root?.16:.08})`;g.fillText(nameOf(lanes[i]),W-14,yy+lh/2+4)}}}
+      const root=lanes[i]%12===0;if(!st.condV&&(root||lh>26)){g.font=`${root?600:500} 13px Inter,sans-serif`;g.textAlign='right';g.fillStyle=`hsla(${hh},50%,85%,${root?.16:.08})`;g.fillText(nameOf(lanes[i]),W-14,yy+lh/2+4)}}}
   else for(let i=0;i<n;i++){const hh=hueOf(lanes[i]);glow[i]*=.94;
     if(glow[i]>.02){g.fillStyle=`hsla(${hh},70%,60%,${glow[i]*.022})`;g.fillRect(i*lw,0,lw,H)}
     const root=lanes[i]%12===0;
@@ -883,7 +889,8 @@ async function conductToggle(){
     const opt=d=>({baseOptions:{modelAssetPath:new URL('models/hand_landmarker.task',location.href).href,delegate:d},runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.6,minHandPresenceConfidence:.5,minTrackingConfidence:.5});
     try{me.lm=await V.HandLandmarker.createFromOptions(fs,opt('GPU'))}catch(e){me.lm=await V.HandLandmarker.createFromOptions(fs,opt('CPU'))}
     if(CD!==me){me.lm.close();return}
-    me.state='on';S.cond=true;buildLanes();camSay('Raise an open hand');
+    me.state='on';S.cond=true;buildLanes();camSay(st.condV?'Raise an open hand to paint':'Raise an open hand');
+    if(st.condV)toast('Painting with your hands. The music is left alone. Open a hand to pour gas, height picks the colour, pinch for a fine thread, sweep to push, raise both hands to fly forward.');else
     toast('Conducting. Raise a finger to play, higher is a higher note, a fist is silence. Each extra finger adds a note to the chord, and pinching thumb and index softens the tone. Add your left hand to lead the band: raise it to swell, open it to start the beat, close it to stop.');
   }catch(e){
     const why=e&&e.name==='NotAllowedError'?'Camera permission was refused. Allow it in the browser’s site settings, then try again.':e&&e.name==='NotFoundError'?'No camera was found on this device.':'Hand tracking could not start here'+(location.protocol==='file:'?' (open the page from the website, not as a file)':'')+'.';
@@ -895,7 +902,7 @@ function conductStop(){
   for(const h of me.hands)upHand(h);
   if(me.stream)me.stream.getTracks().forEach(t=>t.stop());camV.srcObject=null;try{me.lm&&me.lm.close()}catch(e){}
   if(A)A.bus.gain.setTargetAtTime(1,A.ctx.currentTime,.3);
-  pushes=[];camEl.hidden=true;buildLanes();syncUI();
+  pushes=[];handGas=[];handFly=0;camEl.hidden=true;buildLanes();syncUI();
 }
 const clamp01=v=>Math.max(0,Math.min(1,v));
 const FV=['','f1','f2','f3'];function upHand(h){FV.forEach(k=>up('h'+h.id+k))}
@@ -911,7 +918,8 @@ function conductTick(now){
   const hs=me.hands;
   // roles: with two hands the one on the visitor's left leads the band
   hs.forEach(h=>h.role='mel');if(hs.length>1){const L=hs[0].x<hs[1].x?hs[0]:hs[1];L.role='expr'}
-  let expr=null;
+  let expr=null;handGas=[];handFly=0;
+  if(st.condV){visualHands(me,hs,now);return}
   for(const h of hs){
     if(h.role==='expr'){expr=h;upHand(h);continue}
     const n=lanes.length,q=(1-h.sy)*n-.5;
@@ -942,6 +950,27 @@ function conductTick(now){
   camSay(A&&A.ctx.state!=='running'?'Tap the screen once to let the sound start':!hs.length?'Raise an open hand':hs.length===1?(hs[0].open?`Playing ${Math.max(1,hs[0].n||1)} note${(hs[0].n||1)>1?'s':''} · raise fingers for a chord, pinch to soften`:'Open your hand to play'):
     `Right hand plays · left hand leads the band${TR.on?' (beat on)':''}`);
 }
+/* visuals only: the hands paint and steer the nebula, the music is left alone.
+   An open hand pours gas from the palm and each raised finger, its height picks the colour; pinch for a fine bright thread;
+   a fist stops pouring; a fast sweep pushes the gas; two open hands raised high fly you forward. */
+let handGas=[],handFly=0;
+function visualHands(me,hs,now){
+  for(const h of hs){upHand(h);h.role='paint';
+    if(!h.open)continue;
+    const hue=(330-h.sy*160+(h.id%2)*24+360)%360,fine=h.pinch!=null&&h.pinch<.35;h.hue=hue;
+    handGas.push({x:h.x/W,y:1-h.y/H,r:fine?.0009:.0026,a:fine?.05:.026,c:hsl(hue,.9,fine?.68:.55)});
+    if(h.tips)for(let k=1;k<h.tips.length&&k<3;k++){const q=h.tips[k];if(q)handGas.push({x:q[0]/W,y:1-q[1]/H,r:.0012,a:.018,c:hsl(hue+k*14,.9,.6)})}
+  }
+  if(A&&!me.expr0){A.bus.gain.setTargetAtTime(1,A.ctx.currentTime,.3);me.expr0=1}
+  const op=hs.filter(h=>h.open);if(op.length>1)handFly=Math.min(1.2,Math.max(0,(1-(op[0].sy+op[1].sy)/2-.25)*2));
+  me.expr=null;if(hs.length){me.seen=now;lastInput=now}
+  for(const h of hs){const sp=Math.hypot(h.vx,h.vy);if(sp>350&&pushes.length<2)pushes.push([h.x/W,1-h.y/H,h.vx/W*.55,-h.vy/H*.55])}
+  camSay(!hs.length?'Raise an open hand to paint':hs.length===1?(hs[0].open?'Painting · height picks the colour, pinch for a fine thread, sweep to push':'Open your hand to paint'):
+    handFly>.05?'Flying forward · lower your hands to slow down':'Painting with both hands · raise both to fly forward');
+}
+function setCondV(v){st.condV=v;save();if(CD){for(const h of CD.hands)upHand(h);CD.expr0=0;if(A&&!v)A.bus.gain.setTargetAtTime(1,A.ctx.currentTime,.3)}handGas=[];handFly=0;renderCondMode();
+  toast(v?'Hands now paint the nebula only. The music is left alone.':'Hands play music and paint again.')}
+function renderCondMode(){chips($('#condRow'),[{k:'music',n:'Hands play music'},{k:'vis',n:'Hands paint visuals only'}],st.condV?'vis':'music',k=>{if((k==='vis')!==st.condV)setCondV(k==='vis')})}
 function readHands(me,r,now){
   const asp=(camV.videoWidth/camV.videoHeight)||4/3,found=[];
   (r.landmarks||[]).forEach(L=>{
@@ -974,7 +1003,7 @@ function readHands(me,r,now){
 function drawHands(){
   if(!CD||!CD.hands.length)return;
   for(const h of CD.hands){if(!h.pts)continue;
-    const p=ptrs.get('h'+h.id),hue=h.role==='expr'?220:p?p.h:210,sat=h.role==='expr'?25:80,a=h.open?.32:.18;
+    const p=ptrs.get('h'+h.id),hue=h.role==='expr'?220:h.role==='paint'?(h.hue||210):p?p.h:210,sat=h.role==='expr'?25:80,a=h.open?.32:.18;
     g.strokeStyle=`hsla(${hue},${sat}%,80%,${a*.45})`;g.lineWidth=1;g.beginPath();
     for(const [i,j] of BONES){g.moveTo(h.pts[i][0],h.pts[i][1]);g.lineTo(h.pts[j][0],h.pts[j][1])}g.stroke();
     g.fillStyle=`hsla(${hue},${sat}%,88%,${a})`;for(const q of h.pts){g.beginPath();g.arc(q[0],q[1],1.8,0,6.2832);g.fill()}
@@ -1213,8 +1242,9 @@ function layout(){
 addEventListener('resize',layout);
 new ResizeObserver(()=>{placeLabels();document.documentElement.style.setProperty('--barH',$('#bar').offsetHeight+'px')}).observe($('#bar'));
 layout();resetSession();renderSound();renderTones();renderBeats();renderLoops();syncUI();
-// #gallery starts gallery mode, #conduct starts the camera; combine them as #gallery-conduct
+// #gallery starts gallery mode, #conduct starts the camera; combine them as #gallery-conduct; add -visuals for hands that paint only (#conduct-visuals, #gallery-conduct-visuals)
 if(/gallery/.test(location.hash))toggleGallery();
+if(/visuals/.test(location.hash))st.condV=true;renderCondMode();
 if(/conduct/.test(location.hash)){hideIntro();conductToggle()}
 requestAnimationFrame(frame);
 }
