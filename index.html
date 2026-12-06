@@ -1079,7 +1079,8 @@ function readHands(me,r,now){
   me.hands.sort((a,b)=>a.x-b.x);
 }
 function drawHands(){
-  if(!CD||!CD.hands.length)return;
+  // when painting with hands only the paint shows, no hand outline
+  if(!CD||!CD.hands.length||st.condV)return;
   for(const h of CD.hands){if(!h.pts)continue;
     const p=ptrs.get('h'+h.id),hue=h.role==='expr'?220:h.role==='paint'?(h.hue||210):p?p.h:210,sat=h.role==='expr'?25:80,a=h.open?.32:.18;
     g.strokeStyle=`hsla(${hue},${sat}%,80%,${a*.45})`;g.lineWidth=1;g.beginPath();
