@@ -131,7 +131,7 @@ body.gallery .cam video{opacity:.3}
   <div class="row"><button class="chip" id="bMic2" aria-pressed="false">🎙 Sing into the nebula</button><label class="chip" style="cursor:default"><span>Level</span><input type="range" id="micLv" min="0" max="1.6" step="0.01" aria-label="Voice level"></label></div>
   <div class="row" id="vfxRow" role="group" aria-label="Voice effect"></div>
   <div class="row"><label class="chip" style="cursor:default"><span>Reverb</span><input type="range" id="vRev" min="0" max="1" step="0.01" aria-label="Voice reverb"></label><label class="chip" style="cursor:default"><span>Echo</span><input type="range" id="vEcho" min="0" max="0.8" step="0.01" aria-label="Voice echo"></label></div>
-  <p class="fine" style="margin:-8px 0 14px">Effects for your voice only: Tuned snaps you to the notes of the scale, Harmony adds a fifth above and an octave below, Deep drops you an octave, Robot and Radio change the character. Reverb and Echo here are on your voice alone, on top of the main ones.</p>
+  <p class="fine" style="margin:-8px 0 14px">Effects for your voice only: Tuned snaps you to the notes of the scale, Harmony adds a fifth above and an octave below, Deep drops you an octave, Robot flattens you to one metallic note, Radio sounds like an old speaker. Reverb and Echo here are on your voice alone, on top of the main ones.</p>
   <p class="fine" style="margin:-8px 0 14px">Sing or hum a held note: your voice goes through the echo, the reverb and 8D, is kept in the recording, and paints the nebula in the colour of the note you sing. Wear headphones, or turn the level to zero to paint without hearing yourself.</p>
   <h3>Vocal stems</h3>
   <div class="row" id="presetStems" role="group" aria-label="Preloaded vocal stems"></div>
@@ -146,6 +146,12 @@ body.gallery .cam video{opacity:.3}
   <div class="row"><button class="chip" id="bPlay" aria-pressed="false">▶ Start beat</button><label class="chip" style="cursor:default"><span>Tempo</span><input type="range" id="bpm" min="56" max="150" step="1" aria-label="Tempo"><b class="num" id="bpmN"></b></label></div>
   <h3>Pattern</h3><div class="row" id="kitRow"></div>
   <div class="gridwrap"><div class="grid" id="grid"></div></div>
+  <hr>
+  <h3>Backing music</h3>
+  <div class="row" id="grooveRow" role="group" aria-label="Live groove"></div>
+  <div class="row" id="presetBeds" role="group" aria-label="Backing tracks"></div>
+  <div class="loops" id="bedList"></div>
+  <p class="fine">A groove is played live by the app: it follows your tempo and scale and starts with the beat. The tracks are recorded instrumentals (C major or A minor, 78 BPM) that follow your tempo; their pitch moves a little away from 78 BPM.</p>
   <hr>
   <h3>Loops</h3>
   <div class="row"><button class="chip" id="bRec">● Record a loop</button><span id="barsRow" class="row" style="margin:0"></span></div>
@@ -204,17 +210,17 @@ const neb=$('#neb'),cv=$('#c'),g=cv.getContext('2d');
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SCALES={Pentatonic:[0,2,4,7,9],Dorian:[0,2,3,5,7,9,10],Lydian:[0,2,4,6,7,9,11],Hirajoshi:[0,2,3,7,8],Minor:[0,2,3,5,7,8,10]};
 const NAMES=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
-const INSTR=['Piano','Glass','Pad','Pluck','Bass','Bell','Choir','Guitar'];
+const INSTR=['Piano','Glass','Pad','Pluck','Bass','Bell','Choir','Guitar','Scratch'];
 const CHAKRA=[{k:'off',n:'Off'},{k:'root',n:'Root 396',f:396,h:0},{k:'sacral',n:'Sacral 417',f:417,h:24},{k:'solar',n:'Solar plexus 528',f:528,h:50},{k:'heart',n:'Heart 639',f:639,h:135},{k:'throat',n:'Throat 741',f:741,h:198},{k:'third',n:'Third eye 852',f:852,h:248},{k:'crown',n:'Crown 963',f:963,h:285},{k:'om',n:'Earth Om 136.1',f:136.1,h:16}];
 const BIN=[{n:'Off',v:0},{n:'Theta 6 Hz',v:6},{n:'Schumann 7.83 Hz',v:7.83},{n:'Alpha 10 Hz',v:10}];
 const ROWS=['Kick','Snare','Hat','Perc'],RH=[350,20,190,50];
 const E16='................';
 const KITS={Heartbeat:['x..x....x..x....',E16,E16,'......x.......x.'],Downtempo:['x.....x...x.....','....x.......x...','..x...x...x...x.','.......x......x.'],Pulse:['x...x...x...x...','....x.......x...','..x...x...x...x.','x..x..x...x..x..'],Ritual:['x..x..x.x..x..x.',E16,'x.x.x.x.x.x.x.x.','..x...x...x...x.'],Empty:[E16,E16,E16,E16]};
-const st={scale:'Pentatonic',voice:'Glass',echo:.3,bpm:78,tune:440,drone:'off',bin:0,d8:false,bars:2,micLv:.9,vfx:'Clean',vRev:.25,vEcho:0,pat:KITS.Downtempo.slice()};
+const st={scale:'Pentatonic',voice:'Glass',echo:.3,bpm:78,tune:440,drone:'off',bin:0,d8:false,bars:2,micLv:.9,groove:'off',vfx:'Clean',vRev:.25,vEcho:0,pat:KITS.Downtempo.slice()};
 try{Object.assign(st,JSON.parse(localStorage.getItem('living-music-3')||'{}'))}catch(e){}
 if(!SCALES[st.scale])st.scale='Pentatonic';if(!INSTR.includes(st.voice))st.voice='Glass';if(!['Clean','Tuned','Harmony','Deep','Robot','Radio'].includes(st.vfx))st.vfx='Clean';
 if(!Array.isArray(st.pat)||st.pat.length!==4)st.pat=KITS.Downtempo.slice();
-const MIXD={beat:1,kick:1,snare:1,hat:1,perc:1,inst:1,loops:1,stems:1,voice:1,tones:1,master:1};
+const MIXD={beat:1,kick:1,snare:1,hat:1,perc:1,inst:1,loops:1,stems:1,voice:1,tones:1,groove:1,backing:1,master:1};
 st.mix=Object.assign({},MIXD,st.mix&&typeof st.mix==='object'?st.mix:{});
 const save=()=>{try{localStorage.setItem('living-music-3',JSON.stringify(st))}catch(e){}};
 
@@ -241,7 +247,15 @@ rd(d){let x=this.w-d-1;while(x<0)x+=this.N;const i=x|0,f=x-i;return this.b[i]*(1
 process(I,O,P){const o=O[0],inp=I[0]&&I[0][0],r=P.ratio[0],W=this.W;if(!o||!o[0])return true;const z=o[0];
 for(let n=0;n<z.length;n++){this.b[this.w]=inp?inp[n]:0;this.p+=1-r;if(this.p<0)this.p+=W;else if(this.p>=W)this.p-=W;
 const d1=this.p,d2=(this.p+W/2)%W;z[n]=this.rd(d1)*Math.sin(Math.PI*d1/W)+this.rd(d2)*Math.sin(Math.PI*d2/W);this.w=(this.w+1)%this.N}
-for(let k=1;k<o.length;k++)o[k].set(z);return true}}registerProcessor('ps',PS);`;
+for(let k=1;k<o.length;k++)o[k].set(z);return true}}registerProcessor('ps',PS);
+class SCR extends AudioWorkletProcessor{static get parameterDescriptors(){return[{name:'pos',defaultValue:0,minValue:0,maxValue:60,automationRate:'k-rate'}]}
+constructor(){super();this.b=null;this.p=-1;this.port.onmessage=e=>{this.b=e.data}}
+process(I,O,P){const z=O[0]&&O[0][0];if(!z)return true;const b=this.b;if(!b){z.fill(0);return true}const tg=P.pos[0]*sampleRate,n=b.length-2;if(this.p<0)this.p=tg;
+for(let i=0;i<z.length;i++){this.p+=(tg-this.p)*.0022;const x=Math.max(0,Math.min(n,this.p)),j=x|0,f=x-j;z[i]=b[j]*(1-f)+b[j+1]*f}return true}}registerProcessor('scr',SCR);`;
+/* the scratch record: a sung "aah" from the gospel stem, the classic scratch sound */
+async function loadScratch(){if(!A||A.scrBuf)return;try{const r=await fetch('stems/gospel-aah.mp3');const b=await A.ctx.decodeAudioData(await r.arrayBuffer()),sr=b.sampleRate,
+  a=b.getChannelData(0),c2=b.numberOfChannels>1?b.getChannelData(1):a,s0=Math.round(.75*sr),len=Math.min(a.length-s0,Math.round(4.5*sr)),out=new Float32Array(len);
+  for(let i=0;i<len;i++)out[i]=(a[s0+i]+c2[s0+i])*.5;A.scrBuf=out}catch(e){}}
 const VFX=['Clean','Tuned','Harmony','Deep','Robot','Radio'];
 function buildVFX(){
   if(!A)return;const c=A.ctx,old=A.vfx;if(old){old.nodes.forEach(n=>{try{n.disconnect()}catch(e){}try{n.stop&&n.stop()}catch(e){}})}
@@ -250,10 +264,18 @@ function buildVFX(){
   const ps=(r,d)=>{const n=new AudioWorkletNode(c,'ps',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});n.parameters.get('ratio').value=r;n.connect(d);nodes.push(n);return n};
   const vf={nodes,P,tune:null};
   if(['Tuned','Harmony','Deep'].includes(P)&&!A.psOK){A.vIn.connect(A.vOut);A.vfx=vf;return}
+  vf.robot=false;
   if(P==='Tuned'){vf.tune=ps(1,A.vOut);A.vIn.connect(vf.tune)}
   else if(P==='Harmony'){A.vIn.connect(A.vOut);A.vIn.connect(ps(1.4983,G(.42,A.vOut)));A.vIn.connect(ps(.5,G(.38,A.vOut)))}
   else if(P==='Deep'){const lo=lp(c,2400,.5);nodes.push(lo);lo.connect(G(1.25,A.vOut));A.vIn.connect(ps(.5,lo));A.vIn.connect(G(.12,A.vOut))}
-  else if(P==='Robot'){const rm=c.createGain(),o=c.createOscillator();rm.gain.value=0;o.frequency.value=92;o.connect(rm.gain);o.start();rm.connect(G(1.8,A.vOut));A.vIn.connect(rm);nodes.push(rm,o)}
+  else if(P==='Robot'){
+    // robot: your pitch is flattened to one note (the scale's root), then bit-crushed, rung through a metal comb tuned to that note and ring-modulated
+    const cr=c.createWaveShaper(),cv=new Float32Array(2048);for(let i=0;i<2048;i++){const x=i/1023.5-1;cv[i]=Math.round(x*7)/7}cr.curve=cv;
+    const cmb=c.createDelay(.05),cfb=c.createGain(),rm=c.createGain(),o=c.createOscillator(),og=c.createGain(),hp=c.createBiquadFilter(),l2=lp(c,5200,.7),out=G(1.5,A.vOut);
+    const f0=mtof(lanes[0]);cmb.delayTime.value=1/f0;cfb.gain.value=.62;o.frequency.value=f0/2;og.gain.value=.55;rm.gain.value=.5;hp.type='highpass';hp.frequency.value=160;
+    o.connect(og);og.connect(rm.gain);o.start();cr.connect(cmb);cmb.connect(cfb);cfb.connect(cmb);cr.connect(rm);cmb.connect(rm);rm.connect(hp);hp.connect(l2);l2.connect(out);
+    nodes.push(cr,cmb,cfb,rm,o,og,hp,l2);vf.robot=true;
+    if(A.psOK){vf.tune=ps(1,cr);A.vIn.connect(vf.tune)}else A.vIn.connect(cr)}
   else if(P==='Radio'){const hp=c.createBiquadFilter(),ws=c.createWaveShaper(),pk=c.createBiquadFilter(),l2=lp(c,3400,.9),cv=new Float32Array(1024);
     hp.type='highpass';hp.frequency.value=480;for(let i=0;i<1024;i++){const x=i/511.5-1;cv[i]=Math.tanh(x*4)}ws.curve=cv;pk.type='peaking';pk.frequency.value=1600;pk.gain.value=7;pk.Q.value=1;
     A.vIn.connect(hp);hp.connect(ws);ws.connect(pk);pk.connect(l2);l2.connect(G(.55,A.vOut));nodes.push(hp,ws,pk,l2)}
@@ -282,21 +304,21 @@ function initAudio(){
   const drum=c.createGain(),dVerb=c.createGain();drum.gain.value=.8;dVerb.gain.value=.12;const kick=c.createGain();kick.gain.value=.72;kick.connect(comp);drum.connect(drDry);drDry.connect(comp);drum.connect(drWet);drWet.connect(orb);drum.connect(dVerb);dVerb.connect(rv);
   const nb=c.createBuffer(1,c.sampleRate,c.sampleRate),nd=nb.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
   const G0=d=>{const g=c.createGain();g.connect(d);return g};
-  const dg=[G0(kick),G0(drum),G0(drum),G0(drum)],instG=G0(bus),loopG=G0(bus),stemG=G0(bus),micG=G0(bus),toneG=G0(comp),tv=G0(rv);tv.gain.value=.3;toneG.connect(tv);
+  const dg=[G0(kick),G0(drum),G0(drum),G0(drum)],instG=G0(bus),loopG=G0(bus),stemG=G0(bus),micG=G0(bus),grooveG=G0(bus),bedG=G0(bus),toneG=G0(comp),tv=G0(rv);tv.gain.value=.3;toneG.connect(tv);
   // live voice effects: vIn -> character preset -> vOut -> dry + its own reverb + its own echo -> micG
   const vIn=c.createGain(),vOut=c.createGain(),vRv=c.createConvolver(),vRvS=G0(vRv),vDl=c.createDelay(2),vFb=c.createGain(),vLp=lp(c,3200,.5),vEcS=G0(vDl);
   vRv.buffer=impulse(c,4.2);vRv.connect(micG);vOut.connect(micG);vOut.connect(vRvS);vOut.connect(vEcS);vDl.delayTime.value=60/st.bpm*.75;vFb.gain.value=.45;vDl.connect(vLp);vLp.connect(vFb);vFb.connect(vDl);vLp.connect(micG);
   vRvS.gain.value=st.vRev*.9;vEcS.gain.value=st.vEcho;
   const recDest=c.createMediaStreamDestination?c.createMediaStreamDestination():null;if(recDest)master.connect(recDest);
-  A={ctx:c,bus,comp,master,an,dSend,dl,rSend,rv,dry8,wet8,orb,orb2,shade,rvDry,rvWet,drDry,drWet,drum,kick,dg,instG,loopG,stemG,micG,toneG,vIn,vOut,vRvS,vEcS,vDl,vfx:null,psOK:false,noise:nb,dr:null,sample:null,sampleBase:261.63,recDest,
+  A={ctx:c,bus,comp,master,an,dSend,dl,rSend,rv,dry8,wet8,orb,orb2,shade,rvDry,rvWet,drDry,drWet,drum,kick,dg,instG,loopG,stemG,micG,toneG,grooveG,bedG,vIn,vOut,vRvS,vEcS,vDl,vfx:null,psOK:false,noise:nb,dr:null,sample:null,sampleBase:261.63,recDest,
      freq:new Uint8Array(an.frequencyBinCount)};
   applyMix(true);set8D(true);c.resume();
-  if(c.audioWorklet&&window.Blob){c.audioWorklet.addModule(URL.createObjectURL(new Blob([PS_SRC],{type:'application/javascript'}))).then(()=>{A.psOK=A.psDone=true;buildVFX()}).catch(()=>{A.psDone=true;buildVFX()})}
+  if(c.audioWorklet&&window.Blob){c.audioWorklet.addModule(URL.createObjectURL(new Blob([PS_SRC],{type:'application/javascript'}))).then(()=>{A.psOK=A.psDone=true;buildVFX();loadScratch()}).catch(()=>{A.psDone=true;buildVFX()})}
   buildVFX();if(st.drone!=='off')droneSet();
   resetSession();startAudioRec();if(wantFilm)startFilm();
 }
 const ENV={Glass:{a:.012,p:.3,s:.11,d:.35,r:.28,rt:1},Pad:{a:.4,p:.15,s:.15,d:1,r:.7,rt:0},Pluck:{a:.005,p:.34,s:0,d:.24,r:.2,rt:1},
- Bass:{a:.01,p:.34,s:.22,d:.25,r:.15,rt:1},Bell:{a:.004,p:.25,s:0,d:.9,r:.6,rt:1},Choir:{a:.18,p:.24,s:.21,d:.5,r:.6,rt:0},Piano:{a:.002,p:.42,s:.42,d:1,r:.16,rt:1},Guitar:{a:.004,p:.22,s:.16,d:.9,r:.22,rt:1},'My sound':{a:.006,p:.6,s:.6,d:1,r:.25,rt:1}};
+ Bass:{a:.01,p:.34,s:.22,d:.25,r:.15,rt:1},Bell:{a:.004,p:.25,s:0,d:.9,r:.6,rt:1},Choir:{a:.18,p:.24,s:.21,d:.5,r:.6,rt:0},Piano:{a:.002,p:.42,s:.42,d:1,r:.16,rt:1},Guitar:{a:.004,p:.22,s:.16,d:.9,r:.22,rt:1},Scratch:{a:.002,p:.95,s:.95,d:1,r:.06,rt:0},'My sound':{a:.006,p:.6,s:.6,d:1,r:.25,rt:1}};
 const VOW=[[270,2290,3010],[530,1840,2480],[730,1090,2440],[570,840,2410],[300,870,2240]];
 function vowel(y){const q=Math.max(0,Math.min(.999,y))*4,i=Math.floor(q),f=q-i;return VOW[i].map((v,k)=>v+(VOW[i+1][k]-v)*f)}
 function lp(c,f,q){const b=c.createBiquadFilter();b.type='lowpass';b.frequency.value=f;b.Q.value=q;return b}
@@ -343,13 +365,20 @@ const BUILD={
       const nz=c.createBufferSource(),bp=c.createBiquadFilter(),ng=c.createGain();nz.buffer=A.noise;bp.type='bandpass';bp.frequency.value=Math.min(5000,v.f*4);bp.Q.value=1.1;env(ng,t,.18*hard,.035);nz.connect(bp);bp.connect(ng);ng.connect(v.amp);nz.start(t,Math.random()*.5);nz.stop(t+.07)};
     v.y=y;v.setF=(f,t)=>v.oscs.forEach(({o,mul})=>o.frequency.setValueAtTime(f*mul,t));
     v.setY=(y,t)=>{v.y=y;fl.frequency.setTargetAtTime(br(y),t,.05)}},
+  /* DJ scratch: the finger is the record. Left to right picks where the needle drops in the sample; dragging up and down moves the record back and forth under it */
+  Scratch(v,c,f,y){const n=new AudioWorkletNode(c,'scr',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[1]}),hp=c.createBiquadFilter(),pk=c.createBiquadFilter();
+    n.port.postMessage(A.scrBuf);hp.type='highpass';hp.frequency.value=120;pk.type='peaking';pk.frequency.value=2200;pk.gain.value=4;const bo=c.createGain();bo.gain.value=3.2;n.connect(hp);hp.connect(pk);pk.connect(bo);bo.connect(v.amp);v.stops.push({stop(){setTimeout(()=>{try{n.disconnect()}catch(e){}},400)}});
+    const dur=A.scrBuf.length/c.sampleRate,P=n.parameters.get('pos'),cueOf=f=>(((Math.round(12*Math.log2(f/65.41))%12)+12)%12)/12*Math.max(.1,dur-1.4)+.05;
+    v.cue=cueOf(f);v.y0=y;P.value=v.cue;
+    v.setF=f=>{v.cue=cueOf(f);v.y0=v.y;P.value=Math.max(0,Math.min(dur-.05,v.cue))};
+    v.y=y;v.setY=(y,t)=>{v.y=y;P.setValueAtTime(Math.max(0,Math.min(dur-.05,v.cue+(v.y0-y)*1.6)),t)}},
   'My sound'(v,c){v.srcs=[];v.setF=()=>{};v.setY=()=>{};
     v.on=t=>{v.srcs.forEach(s=>{s.g.gain.setTargetAtTime(0,t,.05);try{s.s.stop(t+.5)}catch(e){}});const s=c.createBufferSource(),gg=c.createGain();
       s.buffer=A.sample;s.playbackRate.value=v.f/A.sampleBase;s.connect(gg);gg.connect(v.amp);s.start(t);v.srcs=[{s,g:gg}]};
     v.stopAll=end=>v.srcs.forEach(s=>{try{s.s.stop(end)}catch(e){}})}
 };
 function makeVoice(m,y,x,lv,P,dest){
-  if(!A)return null;P=P||st.voice;if(P==='My sound'&&!A.sample)P='Glass';
+  if(!A)return null;P=P||st.voice;if(P==='My sound'&&!A.sample)P='Glass';if(P==='Scratch'&&!(A.psOK&&A.scrBuf))P='Pluck';
   const c=A.ctx,t=c.currentTime,amp=c.createGain();amp.gain.value=0;
   const v={P,amp,lv:lv||1,E:ENV[P],stops:[],f:mtof(m)*(P==='Bass'?.5:1)};
   if(c.createStereoPanner){v.pn=c.createStereoPanner();v.pn.pan.value=(x/W-.5)*1.2;dest=dest||A.instG;amp.connect(v.pn);v.pn.connect(dest)}else amp.connect(dest||A.instG);
@@ -398,6 +427,25 @@ function drum(i,t){
   if(i===3){noise('bandpass',3200,6,.45,.06);tone(950,800,.18,.05)}
 }
 
+/* live grooves: chords from the current scale (I, vi, IV, V shapes counted in scale steps), a bass line and an arpeggio, scheduled with the beat */
+const GROOVES=['off','Drift','Pulse','Ballad'];
+function gNote(m,t,dur,type,lvl,cutoff,att){const c=A.ctx,o=c.createOscillator(),o2=c.createOscillator(),g=c.createGain(),f=lp(c,cutoff,.7);
+  o.type=type;o2.type=type;o.frequency.value=mtof(m);o2.frequency.value=mtof(m);o2.detune.value=8;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(lvl,t+att);g.gain.setTargetAtTime(0,t+Math.max(att,dur-.05),Math.min(.6,dur*.3));
+  o.connect(f);o2.connect(f);f.connect(g);g.connect(A.grooveG);o.start(t);o2.start(t);o.stop(t+dur+2.5);o2.stop(t+dur+2.5)}
+function chordAt(bar){const sc=SCALES[st.scale],L=sc.length,deg=[0,L>5?5:3,L>5?3:2,L>5?4:3][bar%4],at=i=>{const k=deg+i;return 48+12*Math.floor(k/L)+sc[k%L]};return[at(0),at(2),at(4)]}
+function groove(b,t){
+  const s=Math.round(b*4)%16,bar=Math.floor(b/4+1e-6),ch=chordAt(bar),spb=60/TR.bpm,G=st.groove;
+  if(G==='Drift'){if(s===0&&bar%2===0){ch.forEach(m=>gNote(m+12,t,spb*8,'sawtooth',.045,900,1.2));gNote(ch[0]-12,t,spb*8,'sine',.22,400,.6)}}
+  else if(G==='Pulse'){if(s===0)ch.forEach(m=>gNote(m+12,t,spb*4,'sawtooth',.035,1400,.25));
+    if(s%2===0)gNote(ch[0]-12+(s%8===6?7:0),t,spb*.45,'sawtooth',.12,500+(s%4?0:300),.005);
+    gNote(ch[s%3]+24,t,spb*.22,'triangle',.05,3000,.004)}
+  else if(G==='Ballad'){if(s%4===0)ch.forEach((m,i)=>gNote(m+12,t+i*.012,spb*1.6,'triangle',.08,2600,.004));
+    if(s===0||s===8)gNote(ch[0]-12,t,spb*2,'sine',.25,600,.01);if(s===12)gNote(ch[1]-12,t,spb*1,'sine',.18,600,.01)}
+}
+function renderGroove(){chips($('#grooveRow'),GROOVES.map(k=>({k,n:k==='off'?'No groove':'Groove: '+k})),st.groove,k=>{initAudio();st.groove=k;if(k!=='off'&&!TR.on)play(true);save();renderGroove()})}
+renderGroove();
+
 /* ================= RECORDERS (session sound + optional film) ================= */
 let AR=null,FR=null,wantFilm=false,filmCv=null,filmCtx=null;
 function pickType(list){if(!window.MediaRecorder)return null;return list.find(x=>MediaRecorder.isTypeSupported(x))||''}
@@ -434,7 +482,7 @@ function setBpm(b){if(TR.on&&A){const t=A.ctx.currentTime;TR.aB=beatAt(t);TR.aT=
 setInterval(()=>{
   if(!A||!TR.on)return;const c=A.ctx,ahead=c.currentTime+.12;
   while(timeAt(TR.next)<ahead){const tt=Math.max(timeAt(TR.next),c.currentTime),s=Math.round(TR.next*4)%16,hits=st.pat.map(r=>r[s]==='x');
-    hits.forEach((h,i)=>h&&drum(i,tt));setTimeout(()=>stepVis(s,hits),Math.max(0,(tt-c.currentTime)*1000));TR.next+=.25}
+    hits.forEach((h,i)=>h&&drum(i,tt));if(st.groove!=='off')groove(TR.next,tt);setTimeout(()=>stepVis(s,hits),Math.max(0,(tt-c.currentTime)*1000));TR.next+=.25}
 },25);
 function stepVis(s,hits){curStep=s;paintGrid();if(!TR.on)return;if(hits[0])kick=1;if(hits[1])kick=Math.max(kick,.5)}
 const layers=[];let rec=null,lid=1;
@@ -520,46 +568,61 @@ float fbm3(vec2 p){float v=0.,a=.5;mat2 m=mat2(1.6,1.2,-1.2,1.6);for(int i=0;i<3
 const PREC='#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n';
 const VS='attribute vec2 a;varying vec2 vUv;void main(){vUv=a*.5+.5;gl_Position=vec4(a,0.,1.);}';
 /* advect: the gas you paint drifts along a curl-noise flow and a slow swirl around the core */
-const FS_ADV=PREC+`varying vec2 vUv;uniform sampler2D D;uniform float T,dt,diss,asp,turb;uniform vec2 C;uniform vec4 S[8];uniform vec3 SC[8];uniform int N;uniform vec4 PU[2];uniform int NP;`+NOISE+`
+const FS_ADV=PREC+`varying vec2 vUv;uniform sampler2D D;uniform float T,dt,diss,asp,turb,FV;uniform vec2 C;uniform vec4 S[8];uniform vec3 SC[8];uniform int N;uniform vec4 PU[2];uniform int NP;`+NOISE+`
 float psi(vec2 p){return fbm3(p*1.7+vec2(T*.021,-T*.017));}
 void main(){
   vec2 p=(vUv-C)*vec2(asp,1.);float e=.03;
   vec2 cu=vec2(psi(p+vec2(0,e))-psi(p-vec2(0,e)),-(psi(p+vec2(e,0))-psi(p-vec2(e,0))))/(2.*e);
   vec2 sw=vec2(-p.y,p.x)/(.3+dot(p,p)*2.5);
-  vec2 vel=(cu*.06*turb+sw*.03)/vec2(asp,1.);
+  vec2 vel=(cu*.06*turb+sw*.03)/vec2(asp,1.)+(vUv-C)*FV*.11;
   for(int i=0;i<2;i++){if(i>=NP)break;vec2 d=(vUv-PU[i].xy)*vec2(asp,1.);vel+=PU[i].zw*exp(-dot(d,d)/.018);}
   vec4 c=texture2D(D,vUv-vel*dt)*diss;
   for(int i=0;i<8;i++){if(i>=N)break;vec2 d=(vUv-S[i].xy)*vec2(asp,1.);c.rgb+=SC[i]*S[i].w*exp(-dot(d,d)/S[i].z);}
   gl_FragColor=vec4(min(c.rgb,vec3(6.)),1.);
 }`;
 /* render: three parallax layers of emission gas, dark dust lanes, a lit core, your painted gas, two star fields */
-const FS_DRAW=PREC+`varying vec2 vUv;uniform sampler2D D;uniform float T,Lo,Mi,Hi,B,asp,gain;uniform vec2 C;uniform vec3 C1,C2,C3;`+NOISE+`
+/* render: three depth slices of emission gas that fly toward you as the music plays (Z is distance travelled),
+   lit from the core so the gas has relief, dark dust lanes at their own depth, your painted gas, and stars that stream past */
+const FS_DRAW=PREC+`varying vec2 vUv;uniform sampler2D D;uniform float T,Lo,Mi,Hi,B,asp,gain,Z,V;uniform vec2 C;uniform vec3 C1,C2,C3;`+NOISE+`
 void main(){
   vec2 p=(vUv-C)*vec2(asp,1.);float r=length(p);float t=T*.028*(1.+Mi*.9);
   vec3 acc=vec3(0.);float tr=1.;
-  for(int k=0;k<3;k++){float fk=float(k);vec2 off=vec2(fk*3.1,fk*1.7);
-    vec2 pp=p*(1.+fk*.18)*(1.-B*.035*(3.-fk));pp+=vec2(sin(t*.7+fk),cos(t*.5+fk))*.03*fk;
-    float sc=1.5+fk*.8;
-    vec2 q=vec2(fbm(pp*sc+off+t),fbm(pp*sc+off-t+5.2));
-    float f=fbm(pp*sc*1.25+2.6*q+off+vec2(t*.6,-t*.4));
-    float shape=exp(-r*r*(2.2+fk*1.1-Lo*1.1));
-    float dens=smoothstep(.44+fk*.04,1.02,f)*shape;
-    vec3 col=mix(C1,C2,clamp(q.x*1.1,0.,1.));col=mix(col,C3,clamp(f*f*1.5-.25,0.,1.));
-    acc+=tr*col*dens*(1.9-fk*.5);tr*=1.-clamp(dens*.55,0.,.65);}
+  for(int k=0;k<3;k++){float fk=float(k);
+    float zz=Z+fk/3.,ph=fract(zz),cyc=floor(zz);
+    float zoom=mix(3.,.42,ph)*(1.-B*.03);
+    vec2 off=vec2(fk*3.1,fk*1.7)+vec2(cyc*7.31,cyc*3.97);
+    vec2 pp=p*zoom+vec2(sin(t*.7+fk),cos(t*.5+fk))*.03;
+    vec2 q=vec2(fbm(pp*1.5+off+t),fbm(pp*1.5+off-t+5.2));
+    vec2 wp=pp*1.9+2.6*q+off+vec2(t*.6,-t*.4);
+    float f=fbm(wp);
+    float f2=fbm(wp-normalize(pp+vec2(1e-4))*.09);
+    float lit=clamp(.5+(f-f2)*6.5,.15,1.7);
+    float w=smoothstep(0.,.3,ph)*(1.-smoothstep(.72,1.,ph));
+    float shape=exp(-r*r*(2.4-Lo*1.1)/(.55+ph*1.6));
+    float dens=smoothstep(.45,1.,f)*shape*w;
+    vec3 col=mix(C1,C2,clamp(q.x*1.1,0.,1.));col=mix(col,C3,clamp(f*f*1.6-.3,0.,1.));
+    col=mix(col*vec3(.55,.65,1.05),col*1.35,ph)*lit;
+    acc+=tr*col*dens*1.9;tr*=1.-clamp(dens*.6,0.,.7);}
   vec3 dye=texture2D(D,vUv).rgb;
   float det=fbm(p*6.5+vec2(t*1.7,-t*1.1)+dye.rg*1.5);
   float fil=pow(det,1.6)*1.9;
   vec3 gas=dye*(.35+fil)*(1.+Hi*.6);
-  float dust=smoothstep(.48,.86,fbm(p*3.1-vec2(t*.5,t*.2)+4.));
-  vec3 col=acc*(1.-dust*.75)+gas*(1.-dust*.45);
+  float dz=fract(Z*.85+.5),dzoom=mix(2.6,.5,dz),dw=smoothstep(0.,.3,dz)*(1.-smoothstep(.75,1.,dz));
+  float dust=smoothstep(.5,.8,fbm(p*dzoom*1.6-vec2(t*.5,t*.2)+4.+floor(Z*.85+.5)*5.3))*(.35+.65*dw);
+  vec3 col=acc*(1.-dust*.88)+gas*(1.-dust*.45);
   float core=exp(-r*r*(22.-Lo*10.-B*5.));
-  col+=C3*core*(.3+Lo*1.1+B*.55)+vec3(1.)*pow(core,3.)*(.08+B*.12);
+  col+=C3*core*(.22+Lo*.6+B*.45)+vec3(1.)*pow(core,3.)*(.1+B*.14);
   col=1.-exp(-col*gain);
+  col=mix(col,col*col*(3.-2.*col),.55);
   vec3 stars=vec3(0.);
-  for(int k=0;k<2;k++){float gsz=260.+float(k)*420.;vec2 sp=p*gsz+vec2(t*(8.+float(k)*14.),0.);vec2 cell=floor(sp);float s=h(cell+float(k)*17.);
-    if(s>.985){vec2 d=fract(sp)-vec2(h(cell+3.),h(cell+7.))*.6-.2;float b=exp(-dot(d,d)*60.)*(.5+.5*sin(T*(1.+Hi*4.)+s*90.))*(1.2-float(k)*.4);stars+=vec3(b)*mix(vec3(.8,.9,1.),vec3(1.,.85,.7),h(cell+11.));}}
-  col+=stars*(1.-dust*.7)*(1.-core*.8);
-  col+=vec3(.006,.008,.02);
+  for(int k=0;k<3;k++){float fk=float(k),zs=Z*1.6+fk/3.,ph=fract(zs),sc=exp2(ph*2.6);
+    vec2 sp=p*330./sc+vec2(t*(5.+fk*6.),0.)+floor(zs)*vec2(17.3,9.1);vec2 cell=floor(sp);float s=h(cell+fk*17.);
+    if(s>.982){vec2 d=fract(sp)-vec2(h(cell+3.),h(cell+7.))*.6-.2;float sz=40./(1.+ph*1.5);
+      float b=exp(-dot(d,d)*sz*1.5)*(.55+.45*sin(T*(1.+Hi*4.)+s*90.))*smoothstep(0.,.25,ph)*(1.-smoothstep(.85,1.,ph))*(.6+ph*.9);
+      stars+=vec3(b)*mix(vec3(.8,.9,1.),vec3(1.,.85,.7),h(cell+11.));}}
+  col+=stars*(1.-dust*.8)*(1.-core*.8);
+  float vg=length((vUv-.5)*vec2(asp,1.));col*=1.-.38*smoothstep(.45,1.25,vg);
+  col+=vec3(.003,.004,.012);
   gl_FragColor=vec4(col,1.);
 }`;
 let GLX=null;
@@ -570,7 +633,7 @@ function glInit(){
   const adv=mk(FS_ADV),drw=mk(FS_DRAW);if(!adv||!drw)return null;
   const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
   const U=(p,names)=>Object.fromEntries(names.map(k=>[k,gl.getUniformLocation(p,k)]));
-  const ua=U(adv,['D','T','dt','diss','asp','turb','C','S','SC','N','PU','NP']),ud=U(drw,['D','T','Lo','Mi','Hi','B','asp','gain','C','C1','C2','C3']);
+  const ua=U(adv,['D','T','dt','diss','asp','turb','FV','C','S','SC','N','PU','NP']),ud=U(drw,['D','T','Lo','Mi','Hi','B','asp','gain','C','C1','C2','C3','Z','V']);
   // choose the most precise colour buffer this device can render into, with linear filtering
   const hf=gl.getExtension('OES_texture_half_float'),hfl=gl.getExtension('OES_texture_half_float_linear');gl.getExtension('EXT_color_buffer_half_float');
   const ff=gl.getExtension('OES_texture_float'),ffl=gl.getExtension('OES_texture_float_linear');gl.getExtension('WEBGL_color_buffer_float');
@@ -593,22 +656,24 @@ function simResize(){
 }
 const CEN=[.5,.55];
 function bindAdv(dt,diss,spl){
-  const u=GLX.ua;gl.uniform1i(u.D,0);gl.uniform1f(u.T,simT);gl.uniform1f(u.dt,dt);gl.uniform1f(u.diss,diss);gl.uniform1f(u.asp,W/H);gl.uniform1f(u.turb,1+bandM*.45);gl.uniform2f(u.C,CEN[0],CEN[1]);
+  const u=GLX.ua;gl.uniform1i(u.D,0);gl.uniform1f(u.T,simT);gl.uniform1f(u.dt,dt);gl.uniform1f(u.diss,diss);gl.uniform1f(u.asp,W/H);gl.uniform1f(u.turb,1+bandM*.45);gl.uniform1f(u.FV,flyV);gl.uniform2f(u.C,CEN[0],CEN[1]);
   const sv=new Float32Array(32),sc=new Float32Array(24);spl.slice(0,8).forEach((s,i)=>{sv.set([s.x,s.y,s.r,s.a],i*4);sc.set(s.c,i*3)});
   gl.uniform4fv(u.S,sv);gl.uniform3fv(u.SC,sc);gl.uniform1i(u.N,Math.min(8,spl.length));
   const pu=new Float32Array(8),ps=dt?pushes.slice(0,2):[];ps.forEach((q,i)=>pu.set(q,i*4));gl.uniform4fv(u.PU,pu);gl.uniform1i(u.NP,ps.length);
 }
 let pushes=[];
 function hsl(h,s,l){h=((h%360)+360)%360/360;const f=n=>{const k=(n+h*12)%12;return l-s*Math.min(l,1-l)*Math.max(-1,Math.min(k-3,9-k,1))};return[f(0),f(8),f(4)]}
-let nebH=210,bandL=0,bandM=0,bandH=0,simT=Math.random()*500,rScale=.6,ftAvg=16,lastScaleChange=0;
+let flyV=0,flyZ=Math.random()*10,nebH=210,bandL=0,bandM=0,bandH=0,simT=Math.random()*500,rScale=.6,ftAvg=16,lastScaleChange=0;
 function nebSize(){const s=dpr*rScale;neb.width=Math.max(1,Math.round(W*s));neb.height=Math.max(1,Math.round(H*s))}
 function drawUniforms(w,h,gainV){
-  const u=GLX.ud;gl.uniform1i(u.D,0);gl.uniform1f(u.T,simT);gl.uniform1f(u.Lo,bandL*.5);gl.uniform1f(u.Mi,bandM*.35);gl.uniform1f(u.Hi,bandH*.45);gl.uniform1f(u.B,kickS*.45);gl.uniform1f(u.asp,w/h);gl.uniform1f(u.gain,gainV);gl.uniform2f(u.C,CEN[0],CEN[1]);
+  const u=GLX.ud;gl.uniform1i(u.D,0);gl.uniform1f(u.T,simT);gl.uniform1f(u.Lo,bandL*.5);gl.uniform1f(u.Mi,bandM*.35);gl.uniform1f(u.Hi,bandH*.45);gl.uniform1f(u.B,kickS*.45);gl.uniform1f(u.asp,w/h);gl.uniform1f(u.gain,gainV);gl.uniform2f(u.C,CEN[0],CEN[1]);gl.uniform1f(u.Z,flyZ);gl.uniform1f(u.V,flyV);
   gl.uniform3fv(u.C1,hsl(nebH,.75,.3));gl.uniform3fv(u.C2,hsl(nebH+46,.7,.42));gl.uniform3fv(u.C3,hsl(nebH-26,.95,.72));
 }
 function stepNebula(dt){
   const ch=CHAKRA.find(x=>x.k===st.drone),tgt=ch&&ch.f?ch.h:252;
   nebH=(nebH+(((tgt-nebH+540)%360)-180)*.02+360)%360;kick*=.9;kickS+=(kick-kickS)*.1;simT+=dt*(1+bandM*.15);
+  // fly forward through the nebula while music plays; ease to a stop when it slows or ends
+  const en=(bandL*.5+bandM+bandH)*.75+kickS*.25,tgV=en<.04?0:Math.min(1.2,(en-.04)*1.1*(TR.on?Math.sqrt(st.bpm/78):1));flyV+=(tgV-flyV)*(1-Math.exp(-dt*(tgV>flyV?.9:.6)));flyZ+=flyV*dt*.09*(RM?.4:1);
   if(!GLX){return}
   // collect splats: every held note keeps pouring gas; each new note adds a puff
   const spl=[],dtk=Math.min(dt,.05)*60;
@@ -720,7 +785,7 @@ function micTick(){
   let e=0;for(let i=0;i<b.length;i+=2)e+=b[i]*b[i];const rms=Math.sqrt(e/(b.length/2));
   const f=rms>.015?pitchOf(b,A.ctx.sampleRate):0;
   if(f){MIC.voiced++;MIC.quiet=0}else{MIC.quiet++;MIC.voiced=0}
-  if(f&&A.vfx&&A.vfx.tune){const m=69+12*Math.log2(f/st.tune),tgt=lanes[laneForMidi(m)];let d=tgt-m;d-=12*Math.round(d/12);A.vfx.tune.parameters.get('ratio').setTargetAtTime(2**(d/12),A.ctx.currentTime,.015)}
+  if(f&&A.vfx&&A.vfx.tune){const m=69+12*Math.log2(f/st.tune),tgt=A.vfx.robot?lanes[0]:lanes[laneForMidi(m)];let d=tgt-m;d-=12*Math.round(d/12);A.vfx.tune.parameters.get('ratio').setTargetAtTime(2**(d/12),A.ctx.currentTime,A.vfx.robot?.004:.015)}
   const on=ptrs.has('mic');
   if(on&&MIC.quiet>9){up('mic');MIC.q=-1;return}
   if(!f||MIC.voiced<3)return;
@@ -971,10 +1036,10 @@ function syncUI(){
 setInterval(()=>{if(rec)syncUI()},250);
 /* mixer: one fader per drum and per sound source, kept in st.mix */
 const MIXUI=[['mixBeat',[['beat','All drums'],['kick','Kick'],['snare','Snare'],['hat','Hat'],['perc','Perc']]],
-  ['mixSnd',[['inst','Instrument'],['loops','Loops'],['stems','Stems'],['voice','Voice'],['tones','Tones']]],['mixAll',[['master','Master']]]];
+  ['mixSnd',[['inst','Instrument'],['loops','Loops'],['stems','Stems'],['voice','Voice'],['tones','Tones'],['groove','Groove'],['backing','Backing']]],['mixAll',[['master','Master']]]];
 function applyMix(now){if(!A)return;const t=A.ctx.currentTime,m=st.mix,G=(p,v)=>now?(p.gain.value=v):p.gain.setTargetAtTime(v,t,.03);
   G(A.kick,.72*m.beat);G(A.drum,.8*m.beat);['kick','snare','hat','perc'].forEach((k,i)=>G(A.dg[i],m[k]));
-  G(A.instG,m.inst);G(A.loopG,m.loops);G(A.stemG,m.stems);G(A.micG,m.voice);G(A.toneG,m.tones);G(A.master,.85*m.master)}
+  G(A.instG,m.inst);G(A.loopG,m.loops);G(A.stemG,m.stems);G(A.micG,m.voice);G(A.toneG,m.tones);G(A.grooveG,m.groove);G(A.bedG,m.backing);G(A.master,.85*m.master)}
 const pct=v=>Math.round(v*100)+'%';
 MIXUI.forEach(([id,list])=>list.forEach(([k,n])=>{const l=document.createElement('label'),sp=document.createElement('span'),r=document.createElement('input'),b=document.createElement('b');
   sp.textContent=n;r.type='range';r.min=0;r.max=1.5;r.step=.01;r.dataset.mix=k;r.setAttribute('aria-label',n+' level');b.dataset.mixn=k;
@@ -1006,13 +1071,24 @@ const stems=[];let sid=1;
 function stopStem(x){if(x.src){try{x.src.stop()}catch(e){}x.src.disconnect();x.src=null}}
 function startStem(x){if(!A)return;stopStem(x);const c=A.ctx;let t=c.currentTime+.03;if(TR.on)t=Math.max(t,timeAt(Math.ceil(beatAt(c.currentTime)/4-1e-6)*4));
   const src=c.createBufferSource();src.buffer=x.buf;src.loop=true;if(x.bpm){src.playbackRate.value=st.bpm/x.bpm;src.loopStart=0;src.loopEnd=Math.min(x.buf.duration,32*60/x.bpm)}src.connect(x.g);src.start(t);x.src=src;x.on=true}
-function renderStems(){const el=$('#stemList');el.textContent='';
-  stems.forEach(x=>{const row=document.createElement('div');row.className='loop';const nm=document.createElement('span');nm.className='nm';nm.textContent=`${x.name} · ${x.buf.duration.toFixed(1)} s`;
+function renderStems(){$('#stemList').textContent='';$('#bedList').textContent='';
+  stems.forEach(x=>{const el=$(x.bed?'#bedList':'#stemList');const row=document.createElement('div');row.className='loop';const nm=document.createElement('span');nm.className='nm';nm.textContent=`${x.name} · ${x.buf.duration.toFixed(1)} s`;
     const vol=document.createElement('input');vol.type='range';vol.min=0;vol.max=1.4;vol.step=.01;vol.value=x.g.gain.value;vol.setAttribute('aria-label','Volume of '+x.name);vol.style.width='100px';vol.oninput=()=>x.g.gain.setTargetAtTime(+vol.value,A.ctx.currentTime,.03);
     const pl=document.createElement('button');pl.className='chip';pl.textContent=x.on?'Stop':'Play';pl.onclick=()=>{if(x.on){stopStem(x);x.on=false}else startStem(x);renderStems()};
     const del=document.createElement('button');del.className='chip';del.textContent='Remove';del.onclick=()=>{stopStem(x);x.g.disconnect();stems.splice(stems.indexOf(x),1);renderStems()};
     row.append(nm,vol,pl,del);el.appendChild(row)})}
 const PRESET_STEMS=[['choir-ooh','Choir ooh'],['om-chant','Om chant'],['gospel-aah','Gospel aah'],['soul-adlibs','Soul ad-libs'],['breath-textures','Breaths'],['tribal-chant','Tribal chant']];
+const PRESET_BEDS=[['bed-ambient-space','Space'],['bed-lofi','Lo-fi'],['bed-cinematic','Cinematic'],['bed-triphop','Trip-hop'],['bed-80s-rock','80s rock'],['bed-earth-drums','Earth drums']];
+PRESET_BEDS.forEach(([f,n])=>{const b=document.createElement('button');b.className='chip';b.textContent='＋ '+n;
+  b.onclick=async()=>{initAudio();if(!A)return;if(stems.some(x=>x.preset===f)){toast(n+' is already playing.');return}
+    b.disabled=true;const was=b.textContent;b.textContent='Loading…';
+    try{const r=await fetch('backing/'+f+'.mp3');if(!r.ok)throw 0;const buf=await A.ctx.decodeAudioData(await r.arrayBuffer()),gn=A.ctx.createGain();gn.gain.value=.8;gn.connect(A.bedG);
+      const x={id:sid++,name:n,preset:f,bed:true,bpm:78,buf,g:gn,src:null,on:false};stems.push(x);startStem(x);S.instr.add('Backing track');renderStems();
+      toast(TR.on?n+' starts on the next bar.':n+' is playing. Start the beat to lock it to the bar.')}
+    catch(err){toast(n+' could not be loaded. Check your connection.')}
+    b.disabled=false;b.textContent=was};
+  b.hidden=true;fetch('backing/'+f+'.mp3',{method:'HEAD'}).then(r=>{b.hidden=!r.ok}).catch(()=>{});
+  $('#presetBeds').appendChild(b)});
 PRESET_STEMS.forEach(([f,n])=>{const b=document.createElement('button');b.className='chip';b.textContent='＋ '+n;b.dataset.stem=f;
   b.onclick=async()=>{initAudio();if(!A)return;if(stems.some(x=>x.preset===f)){toast(n+' is already in your stems.');return}
     b.disabled=true;const was=b.textContent;b.textContent='Loading…';
